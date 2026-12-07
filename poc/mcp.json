@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "rana-poc": {
+      "command": "node",
+      "args": ["./poc/channel-ts/server.ts"]
+    }
+  }
+}

@@ -1,0 +1,606 @@
+## 배포 타겟
+
+---
+
+- 플랫폼: 웹, 데스크톱, 모바일
+- 지원 운영체제: Windows, macOS, Linux, Android, ~~iOS~~(나중에)
+- 대상: 세션에 메시지를 보낼 수 있는 창구를 제공하는 LLM을 사용하는 사용자
+
+## 배포 방식
+
+---
+
+- 서버 설치기 하나와 클라이언트 여러 개.
+- 서버 배포 대상은 Windows, Linux.
+- 웹은 서버와 함께 제공하고, 데스크톱과 앱 같은 클라이언트는 별도 설치. 웹 서버에서 공식 다운로드 링크 안내하면 딱일 듯.
+- 별도 관계형 db 연결은 서버 설치할 때 물어보기. 기본값을 sqlite로.
+- 나중에 관리자가 설정에서 db 연결 바꿀 수 있게.
+- 웹 서버 인증서는 설치할 때 물어보기.
+- 리눅스는 appimage나 docker로 배포하면 될듯
+
+## 뭘 위한 프로그램인가
+
+---
+
+JIRA 같은 업무 관리 프로그램임
+
+- 채팅도 있음
+- 개발자는 화면을 작게 띄워 구석에 박아 TODO로도 쓸 수 있음
+- 프로젝트 관리자는 업무 진행률이랑 현황 볼 수 있음
+  근데 여기다 뭘 더할 것인가?
+- LLM (Claude Code, Codex) 연동을 넣을 거임
+- 프로젝트 관리자가 LLM에 프롬프트를 주면 프로젝트를 만들어주고, 업무목록을 만들어줌
+- 개발자는 LLM에게 프롬프트 줘서 작업 확인하고, 만들고, 올리고, 상태 반영함
+- 업무가 바뀌면 시스템 채팅방에, 틀어놓은 LLM 세션에 메시지가 감 (CronSchedule 안 써도 되게)
+- 업무를 수행하면 LLM이 Kanban을 옮기고, 마찬가지로 프로젝트 담당자에게 메시지가 감
+- 제출용 업무 보고 써 달라고 하면 목록 가져와서 원하는대로 써줌
+
+## 핵심 기능
+
+---
+
+- LLM 프로그램 연동 (핵심 0)
+  - 지원 LLM 도구는 Claude Code CLI, VSCode Claude Code, VSCode Codex, Claude Code Desktop, Codex Desktop.
+  - 접근 방식은 LLM → 로컬 MCP 서버 → 데스크톱 IPC 또는 백엔드 REST(PAT). 프로그램을 사용하는 사용자가 결정함.
+  - LLM의 기본 권한은 사용자 계정 권한을 따르고, 사용자 계정 권한 내에서 권한 제약을 걸 수 있음
+  - 세션 푸시 (0단계 PoC로 확인, 결과는 저장소 poc/README.md)
+    - Claude Code: Channels(MCP 서버가 notifications/claude/channel로 알림을 넣음). 리서치 프리뷰라 직접 만든 채널은 --dangerously-load-development-channels로 띄워야 함. 지금은 CLI에서만 확인됨
+    - Codex: codex queue --thread <세션 ID> --message로 열려 있는 세션에 바로 들어감. 다만 사용자가 친 메시지와 똑같이 들어가 지시로 받아들임
+    - 알림에는 작업 번호와 변경 종류만 넣음. 작업 제목, 설명처럼 남이 쓴 글은 넣지 않음. 자세한 내용은 MCP 도구(get_task 등)로 조회하게 안내
+    - Codex로 보내는 문장은 라나가 정한 틀로만 만듦. 예: [Rana 알림] RANA-1이 그대에게 할당됨. 사용자가 시키기 전에는 작업을 시작하지 말 것. 자세한 내용은 rana MCP의 get_task로 조회
+    - Codex 세션 ID는 공식 codex app-server 프로토콜로 찾는 길을 먼저 확인. 안 되면 ~/.codex의 세션 파일에서 작업 폴더가 같은 가장 최근 세션을 고름
+    - 알림 하나마다 모델이 한 턴씩 돌아 사용량이 듦. LLM 세션에는 내 작업의 할당과 상태 변경만 보냄
+- 프로젝트 관리 (핵심 1)
+  - Git 저장소 연동 (이력, 커밋 해시 같은 거 표시용. Github와 Gitlab를 먼저 해봄)
+  - Kanban, List, Calendar로 볼 수 있는 업무 목록
+  - 업무 상태 이름은 시작 전, 작업 중, 완료를 기본 값으로. 프로젝트마다 수정 가능. 상태의 이름은 자유대로, 분류는 시작 전, 작업 중, 완료 중 하나를 무조건 골라야 함. 완료는 하나만 있어야 함.
+  - 권한 관리 (누가 여기에 접근할 수 있고 뭘 할 수 있는지)
+  - 프로젝트 삭제는 휴지통으로 (소프트 삭제)
+    - 프로젝트 삭제는 프로젝트 관리자(소유자 포함), 관리자만
+    - 휴지통에 있는 동안 그 프로젝트 키는 다른 프로젝트가 사용 못 함
+- 채팅 (핵심 2)
+  - 채팅에 프로젝트나 작업을 레퍼런스로 달아줄 수 있고, 누르면 바로 이동함
+  - 개인 채팅, 단체 채팅, 시스템 채팅이 있음. 프로젝트에 묶이지 않음
+  - 단체 채팅에 나중에 들어온 사람도 이전 메시지를 볼 수 있음
+  - 단체 채팅 만들기는 시스템 역할 동작. 기본값은 모두 허용
+  - 시스템 채팅방: 사용자마다 하나. 업무 변경 같은 시스템 메시지가 옴. 읽기 전용이라 메시지를 보낼 수 없고, 나가거나 지울 수 없음
+  - 관리자도 자기가 속하지 않은 채팅은 볼 수 없음
+- 알림 (핵심 3)
+  - 작업이 할당될 때, 작업 상태가 바뀔 때, 나랑 채팅, 채팅에 멘션 등에 알림 보냄
+  - 메일일 수도, 웹 또는 앱 PUSH 알림일 수도, 사용자 LLM에 던지는 메시지일 수도 있음
+  - 채팅은 PUSH 알림으로만 보냄.
+  - 푸시 중계 서버 하나 두기로. 앱 푸시는 본문 없이 id만.
+
+## 그러기 위한 뼈대
+
+---
+
+- 사용자 관리
+  - 가입은 관리자가 계정을 만들어 주는 방식만 (스스로 가입 없음). 만들 때 셋 중 하나를 고름
+    - 일회용 비밀번호만 생성: 화면에 한 번만 표시되고 관리자가 보고 전해 줌. 사용자는 로그인 후 비밀번호와 프로필을 설정해야 함
+    - 비밀번호까지 정해서 전달: 관리자가 아이디와 비밀번호를 전해 주고 사용자는 그대로 씀. 프로필은 설정해야 함
+    - 프로필까지 작성해서 전달: 로그인하고 바로 씀
+    - 프로그램 설정의 [첫 로그인 시 비밀번호 변경]을 켜면, 관리자가 정한 비밀번호도 첫 로그인 때 바꾸게 함
+    - 일회용 비밀번호는 72시간 안에 쓰지 않으면 무효. 서버에는 해시만 남김
+  - 계정 관리 (이름 변경, 정보 변경 등)
+  - 인증 관리 (비밀번호 변경, 토큰 발급 등)
+    - 비밀번호를 잊으면 관리자가 새 일회용 비밀번호를 발급 (메일 서버 없어도 됨)
+- 데이터 저장
+  - sqlite로 저장하고, 사용자가 원한다면 관계형 db 연결. ORM으로 대응할 것.
+  - 지원할 연결은 postgresql, ~~mysql, mariadb~~ (나중에 필요해지면)
+  - 백업과 불러오기를 지원하고, 데이터 이사(db 옮기기)는 내부적으로 이 기능을 사용.
+  - 기본 키는 uuidv7 사용.
+  - 휴지통(소프트 삭제된 작업, 프로젝트 등) 보관 기간은 기본 7일, 프로그램 설정에서 변경. 지나면 영구 삭제. (사용자는 제외. 기록이 사용자를 가리키므로 영구 삭제하지 않음)
+    - 복원과 즉시 영구 삭제는 프로젝트 관리자(소유자 포함), 관리자만
+  - 시간은 utc로 저장.
+    - 단 시작일, 마감일처럼 날짜만 있는 값은 UTC로 바꾸지 말고 날짜 타입(DateOnly)으로 저장
+- 파일 저장
+  - 용도는 프로젝트 파일 및 프로젝트 지식 파일, 작업 첨부파일, 채팅 첨부파일 용도로만.
+  - 로컬 저장소 기본값, s3 api 지원
+  - File은 저장된 바이트만 다루고, 용도는 도메인별 조인 테이블(TaskAttachment, ProjectFile, KnowledgeFile, ChatAttachment)로 연결
+  - 올리기와 내려받기는 도메인 경로로만 (예: /tasks/{id}/attachments/{fileId}). 권한 검사는 그 도메인 기준. 올리기와 연결은 한 트랜잭션
+  - 파일 하나는 한 곳에서만 씀. 다른 곳에도 필요하면 복사
+  - 휴지통 여부는 주인(작업, 프로젝트 등)을 따름. 어디에서도 가리키지 않는 File은 24시간 뒤 정기 작업이 저장소에서 지움
+  - LLM은 파일을 데이터로만 취급하게 하는 시스템 프롬프트 필수
+
+## 사용자는 무엇인가
+
+---
+
+- 관리자: 슈!퍼!어!드!민. 역할에 따른 권한 제한을 받지 않음. 여럿 둘 수 있음 (인수인계용). 마지막 관리자는 삭제하거나 강등할 수 없음. 단, 자기가 속하지 않은 채팅은 볼 수 없음.
+- 일반 사용자: 역할에 따른 권한 제한을 받음
+
+### 역할
+
+- 무엇을 할 수 있는지(동작)를 지정하는 그룹. 권한 검사는 동작 단위로 하고, 페이지는 동작을 묶어 보여 주는 단위일 뿐
+  - 예: 프로젝트 > 프로젝트 읽기 [*], 프로젝트 생성 [ ], 프로젝트 수정 [ ], ...
+- 시스템 스코프: 프로젝트 생성, 설정 변경, 단체 채팅 만들기
+  - 시스템 설정에서 정의
+- 프로젝트 스코프: 프로젝트의 업무 상태 변경, 작성, 댓글 등
+  - 프로젝트마다 따로 정의. 새 프로젝트를 만들면 기본 역할 묶음(예: 구성원, 열람자)을 복사해 넣고, 이후 프로젝트에서 고침
+- 동작마다 스코프는 하나. 동작 목록은 코드에 고정
+- 한 사람이 역할을 여럿 가지면 권한은 합집합 (허용 규칙만 있음)
+
+### 프로젝트 범위
+
+- 프로젝트 관리자: 그 프로젝트 안에서만 역할 제한을 받지 않음. 이 문서에서 '프로젝트 관리자'라 하면 소유자를 포함함
+  - 프로젝트 관리자는 프로젝트 관리자나 관리자가 임명함
+  - 소유자: 권한은 프로젝트 관리자와 같고, 누가 만들었는지 구분하는 용도일 뿐. 프로젝트를 만든 사람. 양도 가능, 삭제 불가. (프로젝트 삭제하면 같이 날라감)
+  - 관리자는 언제든 소유자를 바꿀 수 있음
+- 프로젝트 일반 사용자: 프로젝트 역할(프로젝트 스코프 동작)에 따른 권한 제한을 받음
+
+## 프로그램 공통
+
+---
+
+- 실시간 푸시 알림. 얘 없으면 시체
+  - 기본값은 본인의 작업이 변경, 본인에게 메시지 왔을 때
+
+## 데스크톱
+
+---
+
+- 채팅, 작업, 설정 탭 3개
+- 얘가 LLM이랑 통신할거임
+- 맨 위에 띄우기 같은 거로 항상 상단 창으로 뜸
+- 서버 연결은 아이피나 도메인 입력해서 하면 될듯?
+
+## 웹
+
+---
+
+- 채팅, 작업, 설정, 대시보드 탭 4개
+- 조금 더 KPI 보는 용도임
+- 관리자는 전체 프로젝트 현황, 프로젝트 현황, 전체 사용자 작업 현황, 특정 사용자 현황을 보는 대시보드 제공
+- 사용자는 본인 프로젝트 현황만 보는 대시보드 제공
+
+## 앱
+
+---
+
+- 채팅, 작업, 설정 탭 3개
+- 핵심은 채팅에 가까움
+- 서버 연결은 qr 찍어서 하면 될듯?
+
+## 사용자 LLM이 하는 거
+
+---
+
+- 프로젝트 조회
+  - 작업 조회, 생성, 수정 (완료로 옮기기 포함), 삭제 (휴지통)
+  - 작업 댓글 조회, 작성
+  - 파일 읽기 (작업 첨부, 프로젝트 파일, 프로젝트 지식 파일)
+- 프로젝트 생성
+
+## 사용자 LLM이 하지 않는 거
+
+---
+
+- 사용자 관리
+- 채팅
+- 프로젝트 삭제
+- 파일 올리기
+- 웹훅 만들기, 고치기 (제안이나 안내만 함)
+  - 제안은 값이 미리 채워진 웹훅 생성 화면의 링크로 돌려줌. 사용자가 열어 확인하고 직접 저장함
+
+## 작업 내용
+
+---
+
+- 작업 내용은 Markdown (CommonMark + GFM)
+  - 렌더러는 공용 Vue 패키지 하나를 웹, 데스크톱, 앱이 같이 씀. 서버에서 다룰 때는 Markdig
+  - HTML은 DOMPurify로 거름. Electron은 contextIsolation, sandbox 켠 채로 유지
+  - 본문의 작업 번호(RANA-123)는 작업 링크로, @이름은 멘션으로 자동 변환
+- frontmatter로 작업 항목 받기
+  - 받는 키: title, status, assignee, tags, start, due. 목록에 없는 키는 무시하고 응답에 경고
+  - 읽은 뒤 본문에서 떼어 내 작업 항목에 넣음. 내보낼 때는 항목으로 frontmatter 다시 만들어 붙임
+  - 날짜는 ISO 8601 (2026-12-10)만 받음
+  - 프로젝트에 없는 상태, 담당자는 거절
+  - 수정할 때 tags가 있으면 기존 태그를 통째로 교체
+  - API 인자와 frontmatter가 같이 오면 API 인자를 따름
+  - YAML은 크기 제한, 앨리어스 제한
+  - 없는 태그는 거절하고, 오류 응답에 그 프로젝트의 기존 태그 목록을 돌려줌
+    - 새 태그는 화면이나 태그 생성 API, MCP 도구로만 만듦. 태그 생성은 프로젝트 스코프 동작
+    - 태그 이름은 앞뒤 공백 제거, 영문 대소문자 무시, 유니코드 NFC로 맞춘 뒤 비교
+
+## 봇과 웹훅 (나중에)
+
+---
+
+- 봇은 User의 한 종류(type = bot). 로그인하지 않고, 만든 사람을 기록
+- 봇은 단체 채팅에만 들어갈 수 있음. 개인 채팅, 시스템 채팅에는 못 들어감
+- 봇과 웹훅 관리는 시스템 역할 동작(bot.manage). 봇을 단체 채팅에 들이는 건 그 방의 방장
+- 들어오는 웹훅 (밖에서 채팅방으로)
+  - 받는 형식은 Slack 호환 ({"text": "..."})
+  - 비밀 토큰 URL 필수: /hooks/{webhookId}/{token}. 토큰은 무작위 256비트, 발급할 때 한 번만 보여 주고 해시만 남김. HTTPS 필수
+  - 서명 검증 선택: 없음, 라나 기본 HMAC(타임스탬프 + 본문, 5분 넘으면 거절), GitHub 형식, GitLab 형식. 서명 비밀값은 Data Protection으로 암호화해 저장
+  - IP 대역(CIDR) 허용 목록 선택: 하나 또는 여럿. 리버스 프록시 뒤라면 믿을 수 있는 프록시의 X-Forwarded-For만 읽음
+  - 웹훅마다 본문 크기 상한(예: 1MB)과 횟수 제한. 정해진 방 하나에만 글을 씀. 방 전체 멘션 금지
+  - 내용은 채팅과 같은 Markdown, DOMPurify. 화면에 "봇" 표시. 마지막 수신 시각과 인증 실패 기록
+- 나가는 웹훅 (밖으로)
+  - 프로젝트 이벤트 웹훅: task.created, task.status_changed, comment.created 같은 이벤트를 보냄. 프로젝트 관리자가 만듦. 이쪽을 먼저 만듦
+  - 채팅방 웹훅: 단체 채팅에서 봇 멘션이나 키워드가 나오면 보냄. 응답에 {"text": "..."}가 오면 봇이 그 방에 답함. 방장이 만듦
+  - 개인 채팅, 시스템 채팅에는 걸 수 없음. 단체 채팅방에 나가는 웹훅이 있으면 구성원 모두에게 표시
+  - 보내는 내용은 최소한(이벤트 종류, 대상 id, 작업 번호, 바뀐 항목). 본문이나 원문까지 보낼지는 웹훅마다 선택
+  - 헤더: X-Rana-Event, X-Rana-Delivery(전송 id, 받는 쪽이 중복 거르기용), X-Rana-Timestamp, X-Rana-Signature(타임스탬프 + 본문의 HMAC-SHA256. 들어오는 rana_hmac과 같은 형식)
+  - DB 전송 테이블에 쌓고 BackgroundService가 보냄. 외부 메시지 큐 없음
+  - 실패하면 1분, 5분, 30분, 2시간, 6시간 간격으로 다섯 번 재시도. 연속 20번 실패하면 자동으로 끄고 만든 사람의 시스템 채팅방에 알림
+  - 연결 5초, 전체 10초 제한. 응답 본문 크기 제한. 도착 순서는 보장하지 않으니 본문에 이벤트 시각을 넣음
+  - 전송 기록은 7일 보관. 실패한 전송은 다시 보낼 수 있음
+  - SSRF 대책
+    - 목적지 도메인은 관리자가 프로그램 설정에 등록한 것만. 정확히 일치할 때만 허용하고, 하위 도메인은 *.example.com처럼 명시
+    - 연결하는 순간 해석된 IP를 검사(ConnectCallback). 내부 IP와 HTTP는 "내부 주소 허용" 도메인만
+    - 리다이렉트는 따라가지 않음
+
+## 데이터 모델
+
+---
+
+- `*`는 필수. `date`는 날짜만, `datetime`은 UTC 시각. 기본 키는 uuidv7
+
+### User
+
+- id\*: uuidv7
+- type\*: human | bot (봇은 로그인하지 않음)
+- username\*: string(128) (정규화 기준 중복 불가, 삭제된 계정의 것도 예약)
+- passwordHash: string (사람은 필수, 봇은 비움)
+- passwordExpiresAt: datetime (일회용 비밀번호일 때만)
+- mustChangePassword\*: boolean
+- isAdmin\*: boolean
+- ownerId: uuidv7 (봇만. 만든 사람)
+- securityStamp\*: string (비밀번호가 바뀌면 갱신해 다른 로그인 세션을 끊음)
+- email: string (있으면 중복 불가)
+- name: string(256) (비면 화면에 username 표시)
+- locale: string (예: ko-KR)
+- timeZone: string (예: Asia/Seoul)
+- createdAt\*: datetime
+- updatedAt\*: datetime
+- deletedAt: datetime (소프트 삭제. 사용자는 휴지통 기간이 지나도 영구 삭제하지 않음)
+
+### Role
+
+- id\*: uuidv7
+- scope\*: system | project
+- projectId: uuidv7 (scope가 project일 때만)
+- name\*: string (같은 스코프, 같은 프로젝트 안에서 중복 불가)
+- description: string
+- actions\*: string[] (허용할 동작의 키만, 예: project.create, task.change_status)
+- createdAt\*: datetime
+- updatedAt\*: datetime
+
+### UserRole (시스템 역할 배정)
+
+- userId\*: uuidv7
+- roleId\*: uuidv7
+
+### PersonalAccessToken
+
+- id\*: uuidv7
+- userId\*: uuidv7
+- name\*: string (사용자가 붙이는 이름, 예: 노트북 Claude Code)
+- tokenPrefix\*: string (토큰 앞 몇 글자, 예: rana_pat_ab12. 목록에서 어느 토큰인지 알아보는 용도)
+- tokenHash\*: string (원문은 발급할 때 한 번만 보여 주고 해시만 남김)
+- actions\*: string[] (허용할 동작. 실제 권한은 사용자 권한과 이 목록의 교집합. 관리자의 토큰도 여기 적은 동작만 허용)
+- projectIds: uuidv7[] (비면 사용자가 접근할 수 있는 모든 프로젝트)
+- expiresAt: datetime (비면 만료 없음. 기본값과 최대 기간은 프로그램 설정)
+- lastUsedAt: datetime
+- revokedAt: datetime (폐기. 폐기한 토큰도 기록 보존용으로 남김)
+- createdAt\*: datetime
+
+### Project
+
+- id\*: uuidv7
+- key\*: string (작업 번호 앞에 붙는 글자, 예: RANA. 휴지통에 있는 프로젝트 키와도 중복 불가)
+- name\*: string
+- description: string
+- ownerId\*: uuidv7
+- createdAt\*: datetime
+- updatedAt\*: datetime
+- deletedAt: datetime (소프트 삭제, 휴지통)
+
+### ProjectMember
+
+- projectId\*: uuidv7
+- userId\*: uuidv7
+- isProjectAdmin\*: boolean (참이면 역할 제한 없음. 소유자는 Project.ownerId에 있고, 이 값과 상관없이 프로젝트 관리자)
+- joinedAt\*: datetime
+
+### ProjectMemberRole (프로젝트 일반 사용자에게만 의미 있음)
+
+- projectId\*: uuidv7
+- userId\*: uuidv7
+- roleId\*: uuidv7
+
+### TaskStatus
+
+- id\*: uuidv7
+- projectId\*: uuidv7
+- name\*: string (프로젝트 안에서 중복 불가)
+- category\*: todo | in_progress | done (done은 프로젝트마다 하나만)
+- sortKey\*: string (칸반 열 순서)
+- color: string
+- createdAt\*: datetime
+- updatedAt\*: datetime
+
+### Task
+
+- id\*: uuidv7
+- projectId\*: uuidv7
+- number\*: int (프로젝트별 순번. 작업 번호는 Project.key와 합쳐 RANA-123)
+- statusId\*: uuidv7
+- sortKey\*: string (칸반 열 안의 순서)
+- title\*: string
+- content: string (Markdown, frontmatter는 떼어 내고 저장)
+- assigneeId: uuidv7 (비면 미할당)
+- authorId\*: uuidv7
+- startDate: date
+- dueDate: date
+- completedAt: datetime (완료 분류로 옮길 때 자동 기록)
+- createdAt\*: datetime
+- updatedAt\*: datetime
+- deletedAt: datetime (소프트 삭제, 비어 있으면 살아 있음)
+- version\*: int (동시 수정 충돌 확인용)
+
+### File (저장된 바이트만 다룸. 어디에 쓰이는지는 아래 조인 테이블이 앎)
+
+- id\*: uuidv7
+- name\*: string (올린 파일 이름, 화면 표시용)
+- contentType\*: string (MIME. 올린 쪽이 알려 준 값이 아니라 서버가 내용으로 다시 판별)
+- size\*: int64 (바이트)
+- sha256\*: string (무결성 확인용)
+- storage\*: local | s3
+- storageKey\*: string (저장소 안의 위치. 파일 이름이 아니라 id로 만듦)
+- uploaderId\*: uuidv7
+- createdAt\*: datetime
+
+### TaskAttachment
+
+- taskId\*: uuidv7
+- fileId\*: uuidv7
+
+### ProjectFile
+
+- projectId\*: uuidv7
+- fileId\*: uuidv7
+
+### KnowledgeFile
+
+- projectId\*: uuidv7
+- fileId\*: uuidv7
+
+### ChatAttachment
+
+- messageId\*: uuidv7
+- fileId\*: uuidv7
+
+### Tag
+
+- id\*: uuidv7
+- projectId\*: uuidv7 (태그는 프로젝트별로 관리)
+- name\*: string (정규화한 이름 기준으로 프로젝트 안에서 중복 불가)
+- color: string
+- createdAt\*: datetime
+
+### TaskTag
+
+- taskId\*: uuidv7
+- tagId\*: uuidv7
+
+### TaskComment
+
+- id\*: uuidv7
+- taskId\*: uuidv7
+- parentId: uuidv7 (답글용, 한 단계까지만)
+- authorId\*: uuidv7
+- content\*: string
+- highlightStart: int (렌더링된 글자 기준 위치)
+- highlightEnd: int (렌더링된 글자 기준 위치)
+- highlightQuote: string (선택한 글자와 앞뒤 문맥. 내용이 바뀌면 이걸로 위치를 다시 잡음)
+- createdAt\*: datetime
+- updatedAt\*: datetime
+- deletedAt: datetime (소프트 삭제)
+
+### TaskHistory
+
+- id\*: uuidv7
+- taskId\*: uuidv7
+- actorId\*: uuidv7 (바꾼 사람)
+- via\*: web | desktop | app | llm
+- field\*: string (바뀐 항목)
+- oldValue: string
+- newValue: string
+- changedAt\*: datetime
+
+### ChatRoom (프로젝트에 묶이지 않음)
+
+- id\*: uuidv7
+- type\*: direct | group | system (system은 사용자마다 하나, 읽기 전용)
+- name: string (단체 채팅만. 개인 채팅은 화면에 상대 이름을 보여 줌)
+- roomKey: string (중복 불가. 개인 채팅은 두 사용자 id를 정렬해 이은 값이라 같은 두 사람 사이의 방은 하나뿐. 시스템 채팅은 그 사용자 id라 사용자마다 하나뿐. 단체 채팅은 비움)
+- createdById\*: uuidv7
+- lastMessageAt: datetime (채팅 목록 정렬용)
+- createdAt\*: datetime
+- updatedAt\*: datetime
+- deletedAt: datetime (단체 채팅만, 소프트 삭제)
+
+### ChatMember
+
+- roomId\*: uuidv7
+- userId\*: uuidv7
+- isRoomAdmin\*: boolean (단체 채팅에서 초대, 내보내기, 이름 바꾸기. 만든 사람은 처음부터 참)
+- lastReadMessageId: uuidv7 (어디까지 읽었는지. 안 읽은 수와 읽음 표시에 씀)
+- mutedUntil: datetime (이 채팅의 알림 끄기)
+- joinedAt\*: datetime
+- leftAt: datetime (단체 채팅에서 나간 때)
+
+### ChatMessage
+
+- id\*: uuidv7 (시간순 정렬, 페이지 나누기에 그대로 씀)
+- roomId\*: uuidv7
+- type\*: text | system (system은 업무 변경 알림, 입장, 퇴장 같은 자동 메시지)
+- senderId: uuidv7 (system이면 비어 있음)
+- payload: json (system 메시지일 때 이벤트 종류와 대상 id. 글은 화면에서 사용자 언어로 만듦)
+- content: string (Markdown. 작업 내용과 같은 렌더러, DOMPurify)
+- replyToId: uuidv7 (답장)
+- editedAt: datetime
+- createdAt\*: datetime
+- deletedAt: datetime (소프트 삭제. 화면에는 "삭제된 메시지")
+
+### ChatMention
+
+- messageId\*: uuidv7
+- userId\*: uuidv7
+
+### ChatReference (메시지가 가리키는 프로젝트, 작업)
+
+- messageId\*: uuidv7
+- targetType\*: project | task
+- targetId\*: uuidv7 (프로젝트 키가 바뀌어도 링크가 깨지지 않게 id로 저장)
+
+### IncomingWebhook (나중에)
+
+- id\*: uuidv7
+- name\*: string
+- botUserId\*: uuidv7
+- roomId\*: uuidv7 (단체 채팅만)
+- tokenPrefix\*: string
+- tokenHash\*: string
+- signatureMode\*: none | rana_hmac | github | gitlab
+- signingSecret: string (Data Protection으로 암호화)
+- allowedCidrs: string[] (비면 IP 제한 없음)
+- lastReceivedAt: datetime
+- createdById\*: uuidv7
+- createdAt\*: datetime
+- revokedAt: datetime
+
+### OutgoingWebhook (나중에)
+
+- id\*: uuidv7
+- name\*: string
+- scope\*: project | room
+- projectId: uuidv7 (scope가 project일 때)
+- roomId: uuidv7 (scope가 room일 때, 단체 채팅만)
+- botUserId: uuidv7 (room일 때 답장할 봇)
+- events\*: string[] (project: task.created 등, room: mention, keyword)
+- keywords: string[] (room의 keyword 이벤트용)
+- url\*: string (허용 목록 안의 도메인만)
+- signingSecret\*: string (Data Protection으로 암호화)
+- includeContent\*: boolean (본문이나 원문까지 보낼지)
+- isActive\*: boolean
+- consecutiveFailures\*: int
+- createdById\*: uuidv7
+- createdAt\*: datetime
+- disabledAt: datetime
+
+### WebhookDelivery (나중에)
+
+- id\*: uuidv7 (X-Rana-Delivery로 보냄)
+- webhookId\*: uuidv7
+- event\*: string
+- payload\*: json
+- status\*: pending | succeeded | failed
+- attempts\*: int
+- nextAttemptAt: datetime
+- responseStatus: int
+- lastError: string
+- createdAt\*: datetime
+- deliveredAt: datetime
+
+### WebhookAllowedDomain (나중에, 프로그램 설정)
+
+- domain\*: string
+- allowSubdomains\*: boolean
+- allowPrivateNetwork\*: boolean (내부 IP와 HTTP 허용)
+
+## 기술 스택
+
+---
+
+- 화면 문자열은 처음부터 i18n 리소스로 분리 (Vue는 vue-i18n)
+- 웹: Vue 3, TypeScript
+- 데스크톱: Electron + Vue (웹과 화면 코드 공유)
+  - IPC 서버는 Node `net` 모듈로 (유닉스 소켓, Windows 명명된 파이프)
+  - 자체 서명 인증서는 `session.setCertificateVerifyProc`로 지문 고정
+  - 업데이트는 electron-updater의 generic 방식으로 고객 서버에서 받음
+  - 보안 지원이 최신 3개 메이저뿐이라 반년마다 Electron 올려야 함
+- 앱: Capacitor + Vue (웹과 화면 코드 공유)
+  - 자체 서명 인증서는 기기 신뢰 저장소에 등록해야 함 (Android는 network security config에서 사용자 CA 허용)
+  - 본문 없는 푸시는 일단 고정 문구로 띄우고, 앱 열 때 내용 가져옴
+- 백엔드: ASP.NET Core, EF Core, SignalR
+  - EF Core 마이그레이션은 SQLite용, PostgreSQL용 따로 관리
+  - uuidv7은 `Guid.CreateVersion7()` 사용 (.NET 9 이상)
+  - self-contained로 배포, Windows 서비스나 systemd로 실행
+  - OpenAPI 문서에서 TypeScript API 클라이언트 생성
+  - Let's Encrypt 자동 발급은 내장 안 됨. ACME 라이브러리나 리버스 프록시 필요
+- 로컬 MCP 서버: TypeScript (공식 MCP TypeScript SDK)
+  - Channels 공식 예제와 채널 플러그인이 TypeScript이고, Electron 데스크톱과 코드를 나눠 쓸 수 있음
+  - 타입은 백엔드 OpenAPI에서 생성한 TypeScript 클라이언트를 같이 씀
+  - IPC 방식용은 데스크톱에 동봉, REST 방식용은 단독 실행 파일로도 배포 (Node 단일 실행 파일(SEA)로 묶는 방법은 1단계에서 확인)
+- 저장소 구성: 모노레포. Vue 공용 컴포넌트와 API 클라이언트를 패키지로 두고 웹, 데스크톱, 앱이 나눠 씀
+
+## 버전 관리
+
+---
+
+- 서버, 웹, 데스크톱, 앱, MCP 서버는 같은 버전 번호(SemVer)로 함께 출시. 호환 여부는 API 버전으로 판단
+- API는 경로에 버전을 붙임 (/api/v1)
+  - 같은 버전 안에서는 필드, 엔드포인트를 더하기만 함. 클라이언트는 모르는 필드를 무시
+  - 깨지는 변경은 /api/v2로 내고, v1은 적어도 부 버전 두 번 동안 유지
+- /api/info: 서버 버전, 지원 API 버전, 클라이언트 종류별 최소 버전, 지원 기능 목록
+  - 클라이언트가 최소 버전보다 낮으면 업데이트 안내
+  - 앱이 서버보다 새것이면 서버에 없는 기능은 숨김
+- DB는 업그레이드 전에 자동 백업, 그다음 마이그레이션. 되돌릴 때는 그 백업으로 복원 (다운그레이드 마이그레이션 없음)
+- 백업 파일에 스키마 버전 기록. 옛 백업을 새 서버에 넣는 건 허용, 새 백업을 옛 서버에 넣는 건 거절
+- MCP 도구도 API와 같은 규칙. 인자는 더하기만 하고, 없앨 도구는 설명에 "곧 없어짐"을 먼저 적은 뒤 다음 API 버전에서 없앰
+- 푸시 중계 서버는 프로토콜 버전을 따로 두고 가장 보수적으로 바꿈
+
+## 1차 범위와 개발 단계
+
+---
+
+- 0단계: PoC (2026-12-07 완료. 결과는 저장소 poc/README.md)
+  - Claude Code Channels로 실행 중인 세션에 메시지 넣기. 지원 LLM 도구(Claude Code CLI, VS Code, Desktop)마다 되는지 확인
+  - Codex에서 세션 푸시가 되는지 확인
+  - 로컬 MCP 서버 언어 결정 → TypeScript
+- 1단계: MVP (서버 + 웹 + LLM 연동)
+  - 서버: ASP.NET Core, SQLite, EF Core 마이그레이션, /api/v1, /api/info
+  - 계정: 관리자가 만드는 계정(세 방식), 로그인, 일회용 비밀번호, 첫 로그인 비밀번호 변경
+  - 권한: 관리자와 일반 사용자, 시스템 역할, 프로젝트 관리자와 일반 사용자, 프로젝트 역할
+  - 프로젝트, 작업(칸반, 목록), 상태와 분류, 태그, 댓글, 작업 이력, 휴지통
+  - 작업 내용 Markdown, frontmatter
+  - 웹: 작업, 설정 탭
+  - LLM: PAT, 로컬 MCP 서버(REST 방식), 세션 푸시(Claude Code는 Channels, Codex는 codex queue)
+  - 화면 문자열 i18n 리소스 분리 (한국어만)
+- 2단계: 데스크톱 + 채팅 + 알림
+  - Electron 데스크톱 (항상 위, IPC 방식 MCP 연결)
+  - 채팅 (개인, 단체, 시스템 채팅방), SignalR 실시간
+  - 알림 (웹 푸시, 메일, 사용자별 알림 설정)
+  - 캘린더 보기
+- 3단계: 앱 + 파일 + 연동 + 배포 준비
+  - Capacitor 앱 (Android), QR 연결, 푸시 중계 서버
+  - 파일 저장 (로컬, S3), 작업 첨부, 프로젝트 파일, 지식 파일
+  - Git 연동 (GitHub, GitLab)
+  - 웹 대시보드 (KPI)
+  - 백업과 불러오기, PostgreSQL, DB 이사
+  - 서버 설치기 (Windows, Linux Docker), 인증서 설정
+- 나중에: 봇과 웹훅, iOS, MySQL과 MariaDB
+
+## 한계
+
+---
+
+- 공인 인증서가 없는 서버는 웹 푸시가 안 됨
+- Claude Code 세션 푸시는 지금 CLI에서만 확인됨. VS Code 확장과 Desktop 앱은 개발용 채널 플래그를 넘길 방법이 없음
+- Claude Code Channels는 리서치 프리뷰라 동작이나 플래그가 바뀔 수 있음
+
+## 정해야 할 거
+
+---
+
+- (개발하면서 정함) 스코프별 동작 목록, MCP 도구 목록
+
+## 덤
+
+---
+
+이름은 블루 아카이브의 **후루하타 라나**에서 따옴

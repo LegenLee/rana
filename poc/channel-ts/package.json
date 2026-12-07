@@ -1,0 +1,21 @@
+{
+  "name": "rana-poc-channel",
+  "private": true,
+  "description": "0단계 PoC: Claude Code 채널로 실행 중인 세션에 작업 변경 알림을 밀어 넣는다",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@11.23.0",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  }
+}
