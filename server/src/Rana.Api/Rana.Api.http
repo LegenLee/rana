@@ -1,0 +1,6 @@
+@Rana.Api_HostAddress = http://localhost:5080
+
+GET {{Rana.Api_HostAddress}}/api/info
+Accept: application/json
+
+###

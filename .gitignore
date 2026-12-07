@@ -1,3 +1,18 @@
+# Node
 node_modules/
-poc/channel-ts/.token
+dist/
+*.tsbuildinfo
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# 로컬 데이터와 설정
+*.db
+*.db-shm
+*.db-wal
 .claude/settings.local.json
+poc/channel-ts/.token

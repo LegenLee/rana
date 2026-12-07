@@ -1,0 +1,30 @@
+packages:
+  - web
+  - mcp
+  - packages/*
+  - poc/*
+
+# 워크스페이스 전체에서 같은 버전을 쓰는 의존성. 각 package.json에서는 "catalog:"로 가리킨다.
+catalog:
+  "@modelcontextprotocol/sdk": ^1.32.2
+  "@types/node": ^26.6.11
+  # 7.0(네이티브 판)은 vue-tsc와의 호환이 확인될 때까지 쓰지 않는다
+  typescript: 6.0.3
+  vue: ^3.5.47
+
+minimumReleaseAgeExclude:
+  - '@intlify/core-base@11.4.26'
+  - '@intlify/devtools-types@11.4.26'
+  - '@intlify/message-compiler@11.4.26'
+  - '@intlify/shared@11.4.26'
+  - '@rio-m3e/core@0.8.3'
+  - '@rio-m3e/styles@0.8.3'
+  - '@rio-m3e/tokens@0.8.3'
+  - '@rio-m3e/vue@0.8.3'
+  - '@volar/language-core@2.4.33'
+  - '@volar/language-service@2.4.33'
+  - '@volar/source-map@2.4.33'
+  - '@volar/typescript@2.4.33'
+  - '@vue/language-core@3.4.1'
+  - vue-i18n@11.4.26
+  - vue-tsc@3.4.1

@@ -1,0 +1,29 @@
+{
+  "name": "@rana/web",
+  "private": true,
+  "description": "라나 웹 클라이언트 (서버와 함께 배포)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/roboto": "^5.3.0",
+    "@rana/api-client": "workspace:*",
+    "@rana/ui": "workspace:*",
+    "@rio-m3e/vue": "^0.8.3",
+    "vue": "catalog:",
+    "vue-i18n": "^11.4.26",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "typescript": "catalog:",
+    "vite": "^8.4.1",
+    "vue-tsc": "^3.4.1"
+  }
+}

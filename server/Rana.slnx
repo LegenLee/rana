@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rana.Api/Rana.Api.csproj" />
+    <Project Path="src/Rana.Core/Rana.Core.csproj" />
+    <Project Path="src/Rana.Data.Migrations.Postgres/Rana.Data.Migrations.Postgres.csproj" />
+    <Project Path="src/Rana.Data.Migrations.Sqlite/Rana.Data.Migrations.Sqlite.csproj" />
+    <Project Path="src/Rana.Data/Rana.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rana.Api.Tests/Rana.Api.Tests.csproj" />
+  </Folder>
+</Solution>

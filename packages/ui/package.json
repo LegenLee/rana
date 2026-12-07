@@ -1,0 +1,19 @@
+{
+  "name": "@rana/ui",
+  "private": true,
+  "description": "웹, 데스크톱, 앱이 함께 쓰는 Vue 컴포넌트와 화면 문자열",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

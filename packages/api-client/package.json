@@ -1,0 +1,16 @@
+{
+  "name": "@rana/api-client",
+  "private": true,
+  "description": "라나 서버 API 클라이언트. 서버의 OpenAPI 문서에서 생성한 코드로 바꿀 예정",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

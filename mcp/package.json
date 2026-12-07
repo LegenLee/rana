@@ -1,0 +1,19 @@
+{
+  "name": "@rana/mcp",
+  "private": true,
+  "description": "LLM(Claude Code, Codex)이 라나와 이야기하는 로컬 MCP 서버",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@rana/api-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

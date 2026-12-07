@@ -7,15 +7,7 @@
   "scripts": {
     "start": "node server.ts"
   },
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "11.23.0",
-      "onFail": "download"
-    }
-  },
-  "packageManager": "pnpm@11.23.0",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2"
+    "@modelcontextprotocol/sdk": "catalog:"
   }
 }
