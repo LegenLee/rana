@@ -1,7 +1,206 @@
 using Microsoft.EntityFrameworkCore;
+using Rana.Core.Entities;
 
 namespace Rana.Data;
 
+/// <summary>
+/// 테이블과 칼럼 이름은 snake_case다 (DataServiceCollectionExtensions.ConfigureProvider).
+/// 필터와 체크 제약의 SQL은 SQLite와 PostgreSQL이 같은 문법으로 읽는 것만 쓴다.
+/// </summary>
 public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbContext(options)
 {
+    public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<ProjectMemberRole> ProjectMemberRoles => Set<ProjectMemberRole>();
+    public DbSet<TaskItemStatus> TaskStatuses => Set<TaskItemStatus>();
+    public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<TaskTag> TaskTags => Set<TaskTag>();
+    public DbSet<TaskComment> TaskComments => Set<TaskComment>();
+    public DbSet<TaskHistory> TaskHistory => Set<TaskHistory>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<UserType>().HaveConversion<SnakeCaseEnumConverter<UserType>>().HaveMaxLength(16);
+        configurationBuilder.Properties<RoleScope>().HaveConversion<SnakeCaseEnumConverter<RoleScope>>().HaveMaxLength(16);
+        configurationBuilder.Properties<TaskStatusCategory>().HaveConversion<SnakeCaseEnumConverter<TaskStatusCategory>>().HaveMaxLength(16);
+        configurationBuilder.Properties<ChangeVia>().HaveConversion<SnakeCaseEnumConverter<ChangeVia>>().HaveMaxLength(16);
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(b =>
+        {
+            b.Property(x => x.Username).HasMaxLength(128);
+            b.Property(x => x.NormalizedUsername).HasMaxLength(128);
+            b.Property(x => x.SecurityStamp).HasMaxLength(64);
+            b.Property(x => x.Email).HasMaxLength(320);
+            b.Property(x => x.NormalizedEmail).HasMaxLength(320);
+            b.Property(x => x.Name).HasMaxLength(256);
+            b.Property(x => x.Locale).HasMaxLength(35);
+            b.Property(x => x.TimeZone).HasMaxLength(64);
+            b.HasIndex(x => x.NormalizedUsername).IsUnique();
+            b.HasIndex(x => x.NormalizedEmail).IsUnique();
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RefreshToken>(b =>
+        {
+            b.Property(x => x.TokenHash).HasMaxLength(128);
+            b.Property(x => x.ClientName).HasMaxLength(128);
+            b.HasIndex(x => x.TokenHash).IsUnique();
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PersonalAccessToken>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(128);
+            b.Property(x => x.TokenPrefix).HasMaxLength(32);
+            b.Property(x => x.TokenHash).HasMaxLength(128);
+            b.HasIndex(x => x.TokenHash).IsUnique();
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Role>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(128);
+            b.Property(x => x.Description).HasMaxLength(1024);
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique().HasFilter("project_id IS NOT NULL");
+            b.HasIndex(x => x.Name).IsUnique().HasFilter("project_id IS NULL");
+            b.ToTable(t => t.HasCheckConstraint(
+                "ck_roles_scope_project",
+                "(scope = 'system' AND project_id IS NULL) OR (scope = 'project' AND project_id IS NOT NULL)"));
+        });
+
+        modelBuilder.Entity<UserRole>(b =>
+        {
+            b.HasKey(x => new { x.UserId, x.RoleId });
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Project>(b =>
+        {
+            b.Property(x => x.Key).HasMaxLength(16);
+            b.Property(x => x.Name).HasMaxLength(256);
+            b.HasIndex(x => x.Key).IsUnique();
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProjectMember>(b =>
+        {
+            b.HasKey(x => new { x.ProjectId, x.UserId });
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProjectMemberRole>(b =>
+        {
+            b.HasKey(x => new { x.ProjectId, x.UserId, x.RoleId });
+            b.HasOne<ProjectMember>().WithMany().HasForeignKey(x => new { x.ProjectId, x.UserId }).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TaskItemStatus>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.SortKey).HasMaxLength(64);
+            b.Property(x => x.Color).HasMaxLength(16);
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique();
+            // 완료 분류는 프로젝트마다 하나만
+            b.HasIndex(x => x.ProjectId).IsUnique().HasFilter("category = 'done'").HasDatabaseName("ix_task_statuses_project_id_done");
+        });
+
+        modelBuilder.Entity<TaskItem>(b =>
+        {
+            b.Property(x => x.SortKey).HasMaxLength(64);
+            b.Property(x => x.Title).HasMaxLength(512);
+            b.Property(x => x.Version).IsConcurrencyToken();
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            // 작업이 남은 상태는 지울 수 없다 (먼저 다른 상태로 옮긴다)
+            b.HasOne<TaskItemStatus>().WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.AssigneeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
+            b.HasIndex(x => new { x.ProjectId, x.StatusId, x.SortKey });
+        });
+
+        modelBuilder.Entity<Tag>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.NormalizedName).HasMaxLength(64);
+            b.Property(x => x.Color).HasMaxLength(16);
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.NormalizedName }).IsUnique();
+        });
+
+        modelBuilder.Entity<TaskTag>(b =>
+        {
+            b.HasKey(x => new { x.TaskId, x.TagId });
+            b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Tag>().WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TaskComment>(b =>
+        {
+            b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<TaskComment>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.TaskId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<TaskHistory>(b =>
+        {
+            b.Property(x => x.Field).HasMaxLength(64);
+            b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.TaskId, x.ChangedAt });
+        });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Stamp();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        Stamp();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // 작성·수정 시각을 채우고, 버전이 있는 엔티티는 수정할 때마다 버전을 올린다.
+    private void Stamp()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.Entity is ITimestamped timestamped)
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    timestamped.CreatedAt = now;
+                    timestamped.UpdatedAt = now;
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    timestamped.UpdatedAt = now;
+                }
+            }
+
+            if (entry.Entity is IVersioned versioned && entry.State == EntityState.Modified)
+            {
+                versioned.Version++;
+            }
+        }
+    }
 }

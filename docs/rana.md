@@ -82,9 +82,19 @@ JIRA 같은 업무 관리 프로그램임
     - 프로필까지 작성해서 전달: 로그인하고 바로 씀
     - 프로그램 설정의 [첫 로그인 시 비밀번호 변경]을 켜면, 관리자가 정한 비밀번호도 첫 로그인 때 바꾸게 함
     - 일회용 비밀번호는 72시간 안에 쓰지 않으면 무효. 서버에는 해시만 남김
+  - 아이디 규칙 (코드는 server/src/Rana.Core/Accounts/Username.cs)
+    - ASCII 라틴 문자, 숫자, _ - . 만 씀
+    - 문자로 시작하고, 문자나 숫자로 끝남. 기호는 연달아 쓸 수 없음 (멘션 뒤 마침표 등과 헷갈리지 않게)
+    - 최대 128자
+    - 예약어 금지: admin, administrator, root, system, sys, rana, bot, owner, moderator, support, help, api, me, null, undefined, anonymous, unknown, deleted, everyone, all, here, channel
+    - 대소문자는 구분하지 않음. 화면에는 입력한 그대로 보여 주고, 중복 검사와 로그인 조회는 소문자로 바꾼 정규화 필드로 함
   - 계정 관리 (이름 변경, 정보 변경 등)
   - 인증 관리 (비밀번호 변경, 토큰 발급 등)
     - 비밀번호를 잊으면 관리자가 새 일회용 비밀번호를 발급 (메일 서버 없어도 됨)
+    - 백엔드가 특정 프레임워크(ASP.NET Identity 등)에 묶이지 않도록 표준 방식만 씀
+      - 비밀번호: PBKDF2-HMAC-SHA512(OWASP 권고 210,000회)를 PHC 형식 문자열로 저장. 예: $pbkdf2-sha512$i=210000$<salt>$<hash>. 해시 전에 NFC로 정규화. 매개변수가 약해지면 로그인 성공 때 다시 해시
+      - 로그인 실패 잠금: failedLoginCount, lockoutEnd
+      - 세션: 웹은 쿠키, 데스크톱과 앱은 액세스·갱신 토큰. ASP.NET은 인증 미들웨어만 빌려 쓰고, 갱신 토큰과 PAT는 우리 테이블에 해시로 저장
 - 데이터 저장
   - sqlite로 저장하고, 사용자가 원한다면 관계형 db 연결. ORM으로 대응할 것.
   - 지원할 연결은 postgresql, ~~mysql, mariadb~~ (나중에 필요해지면)
@@ -92,6 +102,7 @@ JIRA 같은 업무 관리 프로그램임
   - 기본 키는 uuidv7 사용.
   - 휴지통(소프트 삭제된 작업, 프로젝트 등) 보관 기간은 기본 7일, 프로그램 설정에서 변경. 지나면 영구 삭제. (사용자는 제외. 기록이 사용자를 가리키므로 영구 삭제하지 않음)
     - 복원과 즉시 영구 삭제는 프로젝트 관리자(소유자 포함), 관리자만
+  - 테이블과 칼럼 이름은 snake_case (EFCore.NamingConventions). 열거형도 snake_case 문자열로 저장. 백엔드를 바꿔도 그대로 읽히게
   - 시간은 utc로 저장.
     - 단 시작일, 마감일처럼 날짜만 있는 값은 UTC로 바꾸지 말고 날짜 타입(DateOnly)으로 저장
 - 파일 저장
@@ -242,14 +253,18 @@ JIRA 같은 업무 관리 프로그램임
 
 - id\*: uuidv7
 - type\*: human | bot (봇은 로그인하지 않음)
-- username\*: string(128) (정규화 기준 중복 불가, 삭제된 계정의 것도 예약)
-- passwordHash: string (사람은 필수, 봇은 비움)
+- username\*: string(128) (입력한 그대로의 아이디. 규칙은 사용자 관리의 아이디 규칙. 삭제된 계정의 것도 예약)
+- normalizedUsername\*: string(128) (중복 검사와 로그인 조회용. 소문자)
+- passwordHash: string (PHC 형식. 사람은 필수, 봇은 비움)
 - passwordExpiresAt: datetime (일회용 비밀번호일 때만)
 - mustChangePassword\*: boolean
 - isAdmin\*: boolean
 - ownerId: uuidv7 (봇만. 만든 사람)
-- securityStamp\*: string (비밀번호가 바뀌면 갱신해 다른 로그인 세션을 끊음)
-- email: string (있으면 중복 불가)
+- securityStamp\*: string (비밀번호가 바뀌면 갱신해 다른 로그인 세션과 갱신 토큰을 끊음)
+- failedLoginCount\*: int
+- lockoutEnd: datetime
+- email: string
+- normalizedEmail: string (중복 검사용. 있으면 중복 불가)
 - name: string(256) (비면 화면에 username 표시)
 - locale: string (예: ko-KR)
 - timeZone: string (예: Asia/Seoul)
@@ -267,6 +282,16 @@ JIRA 같은 업무 관리 프로그램임
 - actions\*: string[] (허용할 동작의 키만, 예: project.create, task.change_status)
 - createdAt\*: datetime
 - updatedAt\*: datetime
+
+### RefreshToken (데스크톱과 앱의 갱신 토큰)
+
+- id\*: uuidv7
+- userId\*: uuidv7
+- tokenHash\*: string (원문은 발급할 때만 돌려주고 해시만 남김)
+- clientName: string (예: 노트북 데스크톱)
+- expiresAt\*: datetime
+- createdAt\*: datetime
+- revokedAt: datetime
 
 ### UserRole (시스템 역할 배정)
 
@@ -294,6 +319,7 @@ JIRA 같은 업무 관리 프로그램임
 - name\*: string
 - description: string
 - ownerId\*: uuidv7
+- lastTaskNumber\*: int (마지막으로 매긴 작업 번호. 새 작업은 여기에 1을 더해 받음)
 - createdAt\*: datetime
 - updatedAt\*: datetime
 - deletedAt: datetime (소프트 삭제, 휴지통)
@@ -377,7 +403,8 @@ JIRA 같은 업무 관리 프로그램임
 
 - id\*: uuidv7
 - projectId\*: uuidv7 (태그는 프로젝트별로 관리)
-- name\*: string (정규화한 이름 기준으로 프로젝트 안에서 중복 불가)
+- name\*: string
+- normalizedName\*: string (중복 검사용. 앞뒤 공백 제거, NFC, 소문자. 프로젝트 안에서 중복 불가)
 - color: string
 - createdAt\*: datetime
 
@@ -527,7 +554,9 @@ JIRA 같은 업무 관리 프로그램임
   - 자체 서명 인증서는 기기 신뢰 저장소에 등록해야 함 (Android는 network security config에서 사용자 CA 허용)
   - 본문 없는 푸시는 일단 고정 문구로 띄우고, 앱 열 때 내용 가져옴
 - 백엔드: ASP.NET Core, EF Core, SignalR
-  - EF Core 마이그레이션은 SQLite용, PostgreSQL용 따로 관리
+  - EF Core 마이그레이션은 SQLite용, PostgreSQL용 따로 관리 (Rana.Data.Migrations.Sqlite, Rana.Data.Migrations.Postgres). dotnet-ef는 저장소 로컬 도구로 버전 고정
+  - 엔티티는 EF 특성 없는 평범한 클래스(Rana.Core)로 두고, 매핑은 Rana.Data에서만 함
+  - C# 클래스 이름은 TaskItem, TaskItemStatus (.NET의 Task, TaskStatus와 겹치지 않게). 테이블은 tasks, task_statuses
   - uuidv7은 `Guid.CreateVersion7()` 사용 (.NET 9 이상)
   - self-contained로 배포, Windows 서비스나 systemd로 실행
   - OpenAPI 문서에서 TypeScript API 클라이언트 생성
