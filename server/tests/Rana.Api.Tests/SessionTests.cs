@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -265,6 +266,27 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(2, await _factory.QueryDbAsync(db => db.RefreshTokens.Count(t => t.SessionId == alive)));
         Assert.Equal(0, await _factory.QueryDbAsync(db => db.RefreshTokens.Count(t => t.SessionId == stale || t.SessionId == revokedLongAgo || t.SessionId == expiredLongAgo)));
         Assert.Equal(1, await _factory.QueryDbAsync(db => db.RefreshTokens.Count(t => t.SessionId == revokedRecently)));
+    }
+
+    [Fact]
+    public async Task Cookie_lasts_until_the_cap_and_the_session_row_decides_the_rest()
+    {
+        // 쿠키는 세션 id만 나른다. 만료(14일 슬라이딩, 90일 상한)는 서버의 세션 행이 정하므로 쿠키는 다시 발급하지 않는다.
+        await _factory.CreateUserAsync("web", Password);
+        var browser = _factory.CreateClient();
+        var before = DateTimeOffset.UtcNow;
+
+        var login = await LoginAsync(browser, "web", Password);
+
+        var expires = login.Headers.GetValues("Set-Cookie")
+            .Single(c => c.StartsWith("rana_session=", StringComparison.Ordinal))
+            .Split(';').Select(a => a.Trim())
+            .Single(a => a.StartsWith("expires=", StringComparison.OrdinalIgnoreCase))["expires=".Length..];
+        var expected = before + SessionService.WebMaxLifetime;
+        Assert.InRange(DateTimeOffset.Parse(expires, CultureInfo.InvariantCulture), expected - TimeSpan.FromMinutes(1), expected + TimeSpan.FromMinutes(1));
+
+        var me = await browser.GetAsync("/api/v1/me");
+        Assert.False(me.Headers.TryGetValues("Set-Cookie", out var reissued) && reissued.Any(c => c.StartsWith("rana_session=", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -2,7 +2,10 @@
 import { RioButton } from '@rio-m3e/vue';
 import { useI18n } from 'vue-i18n';
 
+import { useSession } from './session';
+
 const { t } = useI18n();
+const session = useSession();
 
 // 1단계 웹 탭. 채팅과 대시보드는 2, 3단계에서 더한다.
 const tabs = [
@@ -12,7 +15,7 @@ const tabs = [
 </script>
 
 <template>
-  <header class="app-header">
+  <header v-if="session.state.user && !session.state.user.mustChangePassword" class="app-header">
     <strong class="app-name">{{ t('app.name') }}</strong>
     <nav class="app-nav">
       <RouterLink v-for="tab in tabs" :key="tab.to" v-slot="{ navigate, isActive }" :to="tab.to" custom>

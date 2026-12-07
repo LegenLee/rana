@@ -8,9 +8,10 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { getServerInfo } from '@rana/api-client';
+import { createApiClient } from '@rana/api-client';
 
 const serverUrl = process.env.RANA_SERVER_URL ?? 'http://localhost:5080';
+const api = createApiClient({ baseUrl: serverUrl });
 
 // 0단계 PoC에서 얻은 원칙: 알림에는 작업 번호와 변경 종류만 넣고, 모델은 자세한 내용을 도구로 조회한다.
 const instructions = [
@@ -47,7 +48,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { isError: true, content: [{ type: 'text', text: `알 수 없는 도구: ${request.params.name}` }] };
   }
   try {
-    const info = await getServerInfo({ baseUrl: serverUrl });
+    const info = await api.serverInfo();
     return { content: [{ type: 'text', text: JSON.stringify(info, null, 2) }] };
   } catch (error) {
     console.error('[rana-mcp] server info failed:', error);

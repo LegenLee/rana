@@ -52,8 +52,10 @@ public static class AuthSetup
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 // HTTPS로 들어온 요청에는 Secure를 붙인다. 공인 인증서 없이 HTTP로 쓰는 설치도 있어 Always로 두지 않는다.
                 options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                options.ExpireTimeSpan = TimeSpan.FromDays(14);
-                options.SlidingExpiration = true;
+                // 쿠키는 세션 id만 나르고, 만료는 서버의 sessions 행이 정한다 (14일 슬라이딩, 로그인부터 90일 상한).
+                // 쿠키 자체의 슬라이딩은 수명의 절반이 지나야 다시 발급되어, 쓰고 있는데도 7~14일 만에 끝날 수 있으므로 쓰지 않는다.
+                options.ExpireTimeSpan = SessionService.WebMaxLifetime;
+                options.SlidingExpiration = false;
                 options.Events.OnValidatePrincipal = async context =>
                 {
                     if (!await IsSessionCurrentAsync(context.HttpContext, context.Principal))

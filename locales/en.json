@@ -16,6 +16,43 @@
     "serverUnreachable": "Can't reach the server.",
     "refresh": "Check again"
   },
+  "login": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "sessionEnded": "Your session has ended. Sign in again."
+  },
+  "password": {
+    "title": "Change password",
+    "required": "You signed in with a one-time password, or an administrator issued a new one. Change your password to continue.",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Confirm new password",
+    "rule": "8 to 128 characters",
+    "mismatch": "The new password and its confirmation differ.",
+    "submit": "Change"
+  },
+  "account": {
+    "title": "Account",
+    "signedInAs": "Signed in as {username}",
+    "changePassword": "Change password",
+    "logout": "Sign out"
+  },
+  "devices": {
+    "title": "Signed-in devices",
+    "current": "This device",
+    "web": "Web browser",
+    "desktop": "Desktop",
+    "app": "App",
+    "lastSeen": "Last used: {time}",
+    "revoke": "Sign out",
+    "revokeCurrent": "Sign out of this device",
+    "confirmTitle": "Sign this device out?",
+    "confirmBody": "It will have to sign in again.",
+    "confirm": "Sign out",
+    "cancel": "Cancel"
+  },
   "errors": {
     "invalid_credentials": "The username or password is incorrect. After repeated failures, wait a while before trying again.",
     "account_locked": "Too many failed sign-ins. The account is locked for a while; try again later.",
@@ -46,7 +83,9 @@
     "session_not_found": "Session not found.",
     "not_found": "The requested resource does not exist.",
     "method_not_allowed": "This method is not allowed on this resource.",
-    "internal_error": "Something went wrong on the server. Try again later."
+    "internal_error": "Something went wrong on the server. Try again later.",
+    "network": "Couldn't reach the server. Try again later.",
+    "unknown": "Something went wrong. Try again later."
   },
   "server": {
     "createAdmin": {

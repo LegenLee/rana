@@ -13,6 +13,8 @@
     "dev:server": "dotnet watch --project server/src/Rana.Api",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test:server": "dotnet test server/Rana.slnx"
+    "test:server": "dotnet test server/Rana.slnx",
+    "test:web": "pnpm -r --if-present --filter \"!@rana/e2e\" test",
+    "test:e2e": "pnpm --filter @rana/e2e test"
   }
 }

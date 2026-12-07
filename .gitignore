@@ -17,3 +17,8 @@ server/src/Rana.Api/data/
 *.db-wal
 .claude/settings.local.json
 poc/channel-ts/.token
+
+# E2E 테스트가 띄우는 서버의 임시 DB와 키, Playwright 결과물
+e2e/.run/
+e2e/test-results/
+e2e/playwright-report/

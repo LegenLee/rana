@@ -1,5 +1,6 @@
 packages:
   - web
+  - e2e
   - mcp
   - packages/*
   - poc/*
@@ -11,6 +12,7 @@ catalog:
   # 7.0(네이티브 판)은 vue-tsc와의 호환이 확인될 때까지 쓰지 않는다
   typescript: 6.0.3
   vue: ^3.5.47
+  vitest: ^5.1.2
 
 minimumReleaseAgeExclude:
   - '@intlify/core-base@11.4.26'
