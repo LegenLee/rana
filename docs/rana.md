@@ -93,8 +93,40 @@ JIRA 같은 업무 관리 프로그램임
     - 비밀번호를 잊으면 관리자가 새 일회용 비밀번호를 발급 (메일 서버 없어도 됨)
     - 백엔드가 특정 프레임워크(ASP.NET Identity 등)에 묶이지 않도록 표준 방식만 씀
       - 비밀번호: PBKDF2-HMAC-SHA512(OWASP 권고 210,000회)를 PHC 형식 문자열로 저장. 예: $pbkdf2-sha512$i=210000$<salt>$<hash>. 해시 전에 NFC로 정규화. 매개변수가 약해지면 로그인 성공 때 다시 해시
-      - 로그인 실패 잠금: failedLoginCount, lockoutEnd
+      - 비밀번호 정책: 8~128자. 길이는 NFC 정규화 뒤의 글자(코드 포인트) 수로 셈. 대문자·특수문자 같은 조합 규칙은 두지 않음 (NIST SP 800-63B). 새 비밀번호가 지금 것과 같으면 거절
+      - 로그인 실패 잠금: 5번 연속 실패하면 15분 잠금 (failedLoginCount, lockoutEnd)
+        - 없는 아이디, 틀린 비밀번호, 잠긴 계정 모두 같은 오류(invalid_credentials)와 비슷한 시간으로 답함 (해시 한 번만큼은 같게 맞추고, DB 쓰기의 작은 차이는 남음). 잠긴 동안 비밀번호가 맞을 때만 다르게 답하면 잠긴 동안에도 비밀번호를 시험할 수 있게 되기 때문
+        - 비밀번호를 검증하기 전에 시도 한 번을 DB에서 원자적으로 선점함. 잠기지 않았고 시도 횟수가 한도 미만일 때만 선점되므로, 동시에 요청을 많이 보내도 한 번에 검증되는 것은 최대 5개. 비밀번호가 맞으면 선점한 시도를 돌려줌
+        - 시도 횟수가 한도에 닿았는데 잠금이 없는 상태(검증 도중 요청이 끊긴 경우)는 다음 시도 때 정식 잠금으로 바꿈
+        - 비밀번호 변경에서 현재 비밀번호가 틀린 것도 같은 횟수에 넣음 (세션을 훔친 사람의 추측을 막으려는 것)
       - 세션: 웹은 쿠키, 데스크톱과 앱은 액세스·갱신 토큰. ASP.NET은 인증 미들웨어만 빌려 쓰고, 갱신 토큰과 PAT는 우리 테이블에 해시로 저장
+        - 로그인 한 번이 sessions 테이블의 행 하나. 웹 쿠키와 JWT에 세션 id(sid)를 넣고, 갱신 토큰도 세션에 묶음. 요청마다 사용자(삭제 여부, securityStamp)와 세션(폐기, 만료)을 한 쿼리로 확인 (2026-12-07 결정. Valkey는 공식 Windows 빌드가 없고, 서버 메모리는 재시작하면 모두 로그아웃되어 쓰지 않음)
+          - 세션 만료: 웹은 14일이고 쓸 때마다 14일 뒤로 밀리되, 로그인한 때부터 90일을 넘지 않음 (훔친 쿠키를 가끔씩 써서 영원히 살려 두지 못하게. 2026-12-07 결정). 데스크톱과 앱은 30일이고 갱신할 때 30일 뒤로 밀리며 상한이 없음 (2026-12-07 결정). 갱신 토큰만 훔쳐 정상 기기와 함께 쓰면 재사용 탐지에 걸림. 기기를 통째로 잃었으면 훔친 쪽 혼자 갱신하므로 탐지되지 않아, 기기 목록에서 끊거나 비밀번호를 바꾸기 전까지 살아 있음
+          - 마지막 사용 시각(lastSeenAt)은 5분에 한 번만 새로 씀 (SQLite 쓰기를 줄이려고). 웹 세션의 만료도 그때 밂
+          - 로그아웃은 그 세션만 끝냄. 같은 세션의 쿠키, 액세스 토큰, 갱신 토큰이 다음 요청부터 막히고 다른 기기는 그대로
+          - 비밀번호를 바꾸면 그 사용자의 다른 세션을 모두 끝냄. 웹에서 바꾸면 지금 세션은 남기고 새 쿠키를 줌. 데스크톱과 앱에서 바꾸면 지금 세션도 끝나 다시 로그인함
+          - 일회용 비밀번호 재발급과 갱신 토큰 도난 판정은 그 사용자의 모든 세션을 끝냄
+          - 정리: 하루에 한 번(서버를 켜고 1분 뒤, 그 뒤 24시간마다) 끝난 지 30일이 지난 세션과 만료된 갱신 토큰을 지움. 교체되었지만 만료 전인 갱신 토큰은 재사용 탐지에 필요해 남김
+          - 로그인된 기기 목록: GET /api/v1/me/sessions (살아 있는 내 세션만, 지금 세션에 current 표시). DELETE /api/v1/me/sessions/{id}로 다른 기기를 로그아웃시킴. 남의 세션이나 없는 id는 똑같이 404 session_not_found (있는지 알려 주지 않음). 지금 웹 세션을 고르면 쿠키도 지움
+        - 웹: HttpOnly 쿠키(SameSite=Lax). 쿠키로 상태를 바꾸는 요청에는 CSRF 토큰(로그인 뒤 GET /api/v1/auth/csrf로 받아 X-CSRF-TOKEN 헤더에 실음)
+        - 데스크톱과 앱: 15분짜리 JWT 액세스 토큰과 30일짜리 갱신 토큰. 갱신 토큰은 쓸 때마다 새것으로 바뀜
+          - 갱신에 쓰여 이미 교체된 토큰(replacedById가 있는 것)이 다시 오면: 교체된 지 30초 안이면 응답을 잃은 정상 재시도로 보고 거절만 함 (30초 유예는 2026-12-07 결정. 대가로 이 창 안에서는 도난을 알아채지 못함)
+          - 30초가 지나서 왔고, 토큰이 아직 만료되지 않았고, 토큰의 세션이 아직 살아 있고, 토큰에 새긴 securityStamp가 사용자의 지금 값과 같을 때만 도난으로 봄. 그때는 사용자의 securityStamp를 갈아 모든 세션(웹 쿠키, 액세스 토큰, 갱신 토큰)을 끝냄. 만료되었거나 이미 끝난 세션의 토큰은 거절만 함 (오래된 토큰 하나로 사용자를 몇 번이고 로그아웃시킬 수 없게. 로그아웃이나 기기 목록에서 끊은 세션도 마찬가지라, 수상한 기기를 끊은 사용자가 그 기기의 옛 토큰으로 다른 기기까지 로그아웃당하지 않음). 첫 판정이 stamp를 바꾸므로 경보는 한 번만 울림
+          - 데스크톱과 앱이 지킬 규칙: 갱신 요청이 응답 없이 실패하면 30초 안에만 재시도한다. 그 뒤에도 실패하거나 401이면 토큰을 버리고 다시 로그인한다. 실패한 갱신 토큰을 나중에 다시 쓰지 않는다 (다음 주기에 쓰면 도난으로 판정되어 웹까지 모든 세션이 끊김)
+          - 로그아웃이나 비밀번호 변경으로 폐기된 토큰은 거절만 함 (오래된 기기가 깨어나도 다른 기기의 세션을 끊지 않게)
+          - 갱신 토큰에 처음 로그인할 때의 securityStamp를 새기고, 갱신할 때 사용자의 지금 값과 다르면 거절함. 전체 폐기와 진행 중인 갱신이 겹쳐 폐기를 피한 토큰(PostgreSQL READ COMMITTED)도 다음 갱신에서 막힘
+          - 같은 토큰으로 동시에 갱신하면 하나만 이김 (원자적으로 선점). 다른 갱신에 진 쪽은 위의 재사용 규칙을 따르고, 로그아웃이나 비밀번호 변경과 겹쳐 진 쪽은 거절만 함
+          - 선점과 새 토큰 저장은 한 트랜잭션 (중간에 요청이 끊겨도 옛 토큰이 교체된 채로 남지 않게)
+        - 요청마다 securityStamp와 세션을 확인하므로, 로그아웃, 비밀번호 변경, 일회용 비밀번호 재발급이 15분짜리 액세스 토큰에도 바로 반영됨
+        - 쿠키 암호화 키와 JWT 서명 키는 서버 데이터 폴더(Rana:DataDirectory)에 둠. 새로 만드는 폴더는 700, 키 파일은 처음부터 600으로 임시 파일에 쓴 뒤 옮김
+        - 이미 있는 데이터 폴더의 권한은 바꾸지 않음 (다른 uid 소유의 볼륨에서도 뜨게, 운영자가 준 그룹 권한을 지우지 않게). 그룹이나 다른 사용자에게 열려 있으면 시작 로그에 경고
+      - /api 아래 응답은 Cache-Control: no-store (토큰, 일회용 비밀번호가 캐시에 남지 않게)
+      - 필수 값이 빠졌거나 null인 요청은 400 invalid_request. JSON이 아닌 본문은 415 invalid_request
+        - 로그인과 갱신에는 CSRF 토큰이 없음. HTML 폼이 보낼 수 있는 형식(text/plain 등)을 받지 않는 것과 CORS를 열지 않는 것으로 막음
+      - 일회용 비밀번호: 헷갈리는 글자(0 O, 1 l I)를 뺀 16자. 이것으로 로그인한 사용자는 비밀번호를 바꾸기 전까지 다른 API를 쓸 수 없음 (/me, 비밀번호 변경, 로그아웃, 갱신만 됨. 관리자 여부도 요청마다 DB에서 읽어, 강등하면 이미 로그인한 세션에서도 바로 막힘)
+    - 첫 관리자는 서버 명령으로만 만듦: Rana.Api create-admin <아이디>. 일회용 비밀번호를 터미널에 한 번 보여 줌. 웹에서 첫 관리자를 만드는 화면은 설치 직후 남이 먼저 차지할 틈이 생겨 두지 않음
+    - 오류 응답은 Problem Details(RFC 9457)에 기계가 읽을 code와 params를 더한 모양. detail은 요청 언어로 만든 문구 (기술 스택의 다국어 참고)
+      - 인증 미들웨어와 라우팅이 내는 오류도 같은 모양: 로그인 필요 401 unauthorized, 권한 없음 403 forbidden, 없는 경로 404 not_found, 허용하지 않는 메서드 405 method_not_allowed, 처리하지 못한 서버 오류 500 internal_error (예외 내용은 싣지 않음)
 - 데이터 저장
   - sqlite로 저장하고, 사용자가 원한다면 관계형 db 연결. ORM으로 대응할 것.
   - 지원할 연결은 postgresql, ~~mysql, mariadb~~ (나중에 필요해지면)
@@ -267,7 +299,7 @@ JIRA 같은 업무 관리 프로그램임
 - normalizedEmail: string (중복 검사용. 있으면 중복 불가)
 - name: string(256) (비면 화면에 username 표시)
 - locale: string (예: ko-KR)
-- timeZone: string (예: Asia/Seoul)
+- timeZone: string (IANA 이름만, 예: Asia/Seoul. Windows 식 이름은 거절)
 - createdAt\*: datetime
 - updatedAt\*: datetime
 - deletedAt: datetime (소프트 삭제. 사용자는 휴지통 기간이 지나도 영구 삭제하지 않음)
@@ -283,15 +315,30 @@ JIRA 같은 업무 관리 프로그램임
 - createdAt\*: datetime
 - updatedAt\*: datetime
 
+### UserSession (로그인 세션. 테이블은 sessions)
+
+- id\*: uuidv7 (웹 쿠키와 액세스 토큰에 sid로 들어감)
+- userId\*: uuidv7
+- client\*: web | desktop | app
+- clientName: string(128) (예: 노트북 데스크톱. 데스크톱과 앱이 보냄)
+- userAgent: string(512) (웹만. 기기 목록에 보여 줌)
+- createdAt\*: datetime
+- lastSeenAt\*: datetime (5분에 한 번만 새로 씀)
+- expiresAt\*: datetime (웹은 쓸 때, 데스크톱과 앱은 갱신할 때 뒤로 밂)
+- revokedAt: datetime
+
 ### RefreshToken (데스크톱과 앱의 갱신 토큰)
 
 - id\*: uuidv7
 - userId\*: uuidv7
+- sessionId\*: uuidv7 (이 토큰이 속한 로그인 세션. 갱신으로 바뀐 토큰도 같은 세션)
 - tokenHash\*: string (원문은 발급할 때만 돌려주고 해시만 남김)
+- securityStamp\*: string (처음 로그인할 때의 User.securityStamp. 갱신할 때 지금 값과 다르면 거절. 갱신으로 바뀐 토큰은 부모의 값을 물려받음)
 - clientName: string (예: 노트북 데스크톱)
 - expiresAt\*: datetime
 - createdAt\*: datetime
 - revokedAt: datetime
+- replacedById: uuidv7 (갱신으로 교체되었을 때 새 토큰의 id. 이 값이 있는 토큰이 다시 오면 재사용 규칙을 따름. 사용자 관리의 갱신 토큰 규칙 참고)
 
 ### UserRole (시스템 역할 배정)
 
@@ -543,7 +590,13 @@ JIRA 같은 업무 관리 프로그램임
 
 ---
 
-- 화면 문자열은 처음부터 i18n 리소스로 분리 (Vue는 vue-i18n)
+- 다국어 (i18n)
+  - 문구 원본은 저장소 루트 locales/{ko,en}.json. 웹(@rana/ui를 거쳐 vue-i18n)과 서버(실행 파일에 넣어 읽음)가 같은 파일을 씀. 자리 표시자는 {name} 하나만
+  - 언어 결정: 로그인한 사용자의 Locale → Accept-Language → 서버 기본 언어(Rana:DefaultLocale, 기본 ko). 메일은 받는 사람의 Locale → 서버 기본 언어. 응답에 Content-Language를 붙임
+  - 서비스는 code와 params만 돌려주고, 문구는 HTTP 층에서 요청 언어로 만듦. 오류 응답 예: {"code": "password_too_short", "params": {"min": 8}, "detail": "비밀번호는 8자 이상이어야 합니다."}
+  - 지원 언어: 화면은 한국어부터, 서버 오류 문구와 서버 명령 출력은 한국어와 영어. 두 파일의 키가 같은지 테스트가 확인
+  - 서버 로그와 예외 메시지는 영어로만 씀 (번역하지 않음, locales에 넣지 않음). 사용자에게 보이는 문구만 다국어로 함
+  - 시각 표기는 사용자의 TimeZone을 따름. 서버 명령은 서버의 시간대
 - 웹: Vue 3, TypeScript
 - 데스크톱: Electron + Vue (웹과 화면 코드 공유)
   - IPC 서버는 Node `net` 모듈로 (유닉스 소켓, Windows 명명된 파이프)
@@ -556,6 +609,9 @@ JIRA 같은 업무 관리 프로그램임
 - 백엔드: ASP.NET Core, EF Core, SignalR
   - EF Core 마이그레이션은 SQLite용, PostgreSQL용 따로 관리 (Rana.Data.Migrations.Sqlite, Rana.Data.Migrations.Postgres). dotnet-ef는 저장소 로컬 도구로 버전 고정
   - 엔티티는 EF 특성 없는 평범한 클래스(Rana.Core)로 두고, 매핑은 Rana.Data에서만 함
+  - 코드는 층이 아니라 기능별 폴더로 나눔 (Rana.Api/Features/<기능>/). 기능 폴더 안에서 엔드포인트(…Endpoints.cs, HTTP만 다룸)와 서비스(…Service.cs, 규칙과 DB만 다룸)를 나눔
+  - Repository 층은 두지 않고 서비스가 RanaDbContext를 바로 씀. 여러 기능이 함께 쓰는 것은 Auth/, Localization/ 같은 별도 폴더
+  - C#은 패턴 매칭을 씀 (user is { IsAdmin: true } 등). .editorconfig에 규칙으로 둠
   - C# 클래스 이름은 TaskItem, TaskItemStatus (.NET의 Task, TaskStatus와 겹치지 않게). 테이블은 tasks, task_statuses
   - uuidv7은 `Guid.CreateVersion7()` 사용 (.NET 9 이상)
   - self-contained로 배포, Windows 서비스나 systemd로 실행
@@ -599,7 +655,7 @@ JIRA 같은 업무 관리 프로그램임
   - 작업 내용 Markdown, frontmatter
   - 웹: 작업, 설정 탭
   - LLM: PAT, 로컬 MCP 서버(REST 방식), 세션 푸시(Claude Code는 Channels, Codex는 codex queue)
-  - 화면 문자열 i18n 리소스 분리 (한국어만)
+  - 다국어: 화면 문자열 i18n 리소스 분리 (화면은 한국어, 서버 오류 문구는 한국어와 영어)
 - 2단계: 데스크톱 + 채팅 + 알림
   - Electron 데스크톱 (항상 위, IPC 방식 MCP 연결)
   - 채팅 (개인, 단체, 시스템 채팅방), SignalR 실시간

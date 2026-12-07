@@ -31,7 +31,7 @@ public static class DataServiceCollectionExtensions
                 options.UseNpgsql(connectionString, x => x.MigrationsAssembly("Rana.Data.Migrations.Postgres"));
                 break;
             default:
-                throw new InvalidOperationException($"지원하지 않는 DB 제공자: {provider} (sqlite, postgres 중 하나)");
+                throw new InvalidOperationException($"Unsupported database provider: {provider} (expected sqlite or postgres).");
         }
 
         return options.UseSnakeCaseNamingConvention();

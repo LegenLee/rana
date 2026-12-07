@@ -10,7 +10,8 @@ TestResults/
 *.user
 .vs/
 
-# 로컬 데이터와 설정
+# 로컬 데이터와 설정 (서버 데이터 폴더에는 쿠키 암호화 키와 JWT 서명 키가 있다)
+server/src/Rana.Api/data/
 *.db
 *.db-shm
 *.db-wal

@@ -1,12 +1,69 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Rana.Api;
+using Rana.Api.Auth;
+using Rana.Api.Commands;
+using Rana.Api.Features.Admin;
+using Rana.Api.Features.Auth;
+using Rana.Api.Features.Sessions;
+using Rana.Api.Localization;
 using Rana.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblems.AddMissingCode);
+builder.Services.AddHttpContextAccessor();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
+    // null이 올 수 없는 값에 null이 오거나 필수 값이 빠진 요청은 역직렬화 단계에서 거절한다 (서비스까지 가서 500이 나지 않게).
+    options.SerializerOptions.RespectNullableAnnotations = true;
+    options.SerializerOptions.RespectRequiredConstructorParameters = true;
+});
+// 바인딩 실패를 예외로 올려 BadRequestExceptionHandler가 invalid_request로 답하게 한다.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
+builder.Services.AddSingleton(TimeProvider.System);
+
 builder.Services.AddRanaData(builder.Configuration);
+builder.Services.AddRanaAuth(builder.Configuration, builder.Environment);
+builder.Services.AddRanaLocalization(builder.Configuration);
+
+builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<UserAdminService>();
+builder.Services.AddHostedService<SessionCleanupService>();
 
 var app = builder.Build();
+app.WarnIfDataDirectoryIsShared();
+
+var isCreateAdmin = CreateAdminCommand.IsInvoked(args, out var adminUsername);
+if (isCreateAdmin && adminUsername is null)
+{
+    return await CreateAdminCommand.PrintUsageAsync(app.Services);
+}
+
+// TODO(3단계): 업그레이드 전 자동 백업을 붙인다 (기획 문서의 버전 관리).
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<RanaDbContext>().Database.MigrateAsync();
+}
+
+if (isCreateAdmin)
+{
+    return await CreateAdminCommand.RunAsync(app.Services, adminUsername!);
+}
+
+app.UseExceptionHandler();
+app.UseProblemBodiesForApi();
+app.UseNoStoreForApi();
+app.UseAuthentication();
+// 로그인한 사용자의 Locale을 알아야 하므로 인증 다음에 언어를 정한다.
+app.UseRequestLocale();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -18,9 +75,14 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/info", () => ServerInfo.Current)
     .WithName("GetServerInfo");
 
-// 기능 API는 /api/v1 아래에 둔다.
+var v1 = app.MapGroup("/api/v1");
+v1.MapAuthEndpoints();
+v1.MapMeEndpoints();
+v1.MapSessionEndpoints();
+v1.MapAdminUserEndpoints();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 // WebApplicationFactory<Program>으로 테스트하려고 공개한다.
 public partial class Program;

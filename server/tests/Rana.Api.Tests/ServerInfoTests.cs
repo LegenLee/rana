@@ -1,14 +1,17 @@
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Rana.Api.Tests;
 
-public sealed class ServerInfoTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ServerInfoTests : IDisposable
 {
+    private readonly RanaApiFactory _factory = new();
+
+    public void Dispose() => _factory.Dispose();
+
     [Fact]
     public async Task ApiInfo_reports_v1()
     {
-        using var client = factory.CreateClient();
+        using var client = _factory.CreateClient();
 
         var info = await client.GetFromJsonAsync<ServerInfo>("/api/info");
 

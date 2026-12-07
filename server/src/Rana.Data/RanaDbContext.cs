@@ -10,6 +10,7 @@ namespace Rana.Data;
 public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserSession> Sessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
     public DbSet<Role> Roles => Set<Role>();
@@ -31,6 +32,7 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         configurationBuilder.Properties<RoleScope>().HaveConversion<SnakeCaseEnumConverter<RoleScope>>().HaveMaxLength(16);
         configurationBuilder.Properties<TaskStatusCategory>().HaveConversion<SnakeCaseEnumConverter<TaskStatusCategory>>().HaveMaxLength(16);
         configurationBuilder.Properties<ChangeVia>().HaveConversion<SnakeCaseEnumConverter<ChangeVia>>().HaveMaxLength(16);
+        configurationBuilder.Properties<ClientKind>().HaveConversion<SnakeCaseEnumConverter<ClientKind>>().HaveMaxLength(16);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -50,9 +52,19 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
             b.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<UserSession>(b =>
+        {
+            b.Property(x => x.ClientName).HasMaxLength(128);
+            b.Property(x => x.UserAgent).HasMaxLength(512);
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.UserId, x.RevokedAt });
+        });
+
         modelBuilder.Entity<RefreshToken>(b =>
         {
+            b.HasOne<UserSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
             b.Property(x => x.TokenHash).HasMaxLength(128);
+            b.Property(x => x.SecurityStamp).HasMaxLength(64);
             b.Property(x => x.ClientName).HasMaxLength(128);
             b.HasIndex(x => x.TokenHash).IsUnique();
             b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

@@ -1,0 +1,60 @@
+{
+  "app": {
+    "name": "Rana"
+  },
+  "nav": {
+    "tasks": "Tasks",
+    "settings": "Settings"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "empty": "No tasks yet."
+  },
+  "settings": {
+    "title": "Settings",
+    "serverVersion": "Server version",
+    "serverUnreachable": "Can't reach the server.",
+    "refresh": "Check again"
+  },
+  "errors": {
+    "invalid_credentials": "The username or password is incorrect. After repeated failures, wait a while before trying again.",
+    "account_locked": "Too many failed sign-ins. The account is locked for a while; try again later.",
+    "one_time_password_expired": "The one-time password has expired. Ask an administrator for a new one.",
+    "current_password_invalid": "The current password is incorrect.",
+    "password_too_short": "The password must be at least {min} characters.",
+    "password_too_long": "The password must be at most {max} characters.",
+    "password_change_required": "Change your password first.",
+    "refresh_token_invalid": "The refresh token is missing or expired. Sign in again.",
+    "csrf_token_invalid": "The CSRF token is missing or invalid.",
+    "username_empty": "Enter a username.",
+    "username_too_long": "The username must be at most {max} characters.",
+    "username_invalid_format": "A username starts with a letter, ends with a letter or digit, uses only letters, digits, _ - and ., and has no two symbols in a row.",
+    "username_reserved": "This username is reserved.",
+    "username_taken": "This username is already taken.",
+    "email_invalid": "The email address is not valid.",
+    "email_taken": "This email address is already in use.",
+    "username_or_email_taken": "This username or email address is already in use.",
+    "user_not_found": "User not found.",
+    "invalid_request": "The request is malformed. Check for missing or empty fields.",
+    "password_unchanged": "The new password must be different from the current one.",
+    "name_too_long": "The name must be at most {max} characters.",
+    "locale_invalid": "The locale is not a valid language tag, e.g. en-US.",
+    "time_zone_invalid": "Unknown time zone, e.g. Asia/Seoul.",
+    "client_name_too_long": "The client name must be at most {max} characters.",
+    "unauthorized": "Sign in first.",
+    "forbidden": "You don't have permission to do this.",
+    "session_not_found": "Session not found.",
+    "not_found": "The requested resource does not exist.",
+    "method_not_allowed": "This method is not allowed on this resource.",
+    "internal_error": "Something went wrong on the server. Try again later."
+  },
+  "server": {
+    "createAdmin": {
+      "failed": "Couldn't create the administrator: {reason}",
+      "created": "Created administrator '{username}'.",
+      "oneTimePassword": "One-time password: {password}",
+      "expires": "Expires: {expiresAt}. The password must be changed at first sign-in.",
+      "usage": "Usage: Rana.Api create-admin <username>"
+    }
+  }
+}

@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -20,5 +21,16 @@
     <ProjectReference Include="..\Rana.Data.Migrations.Sqlite\Rana.Data.Migrations.Sqlite.csproj" />
     <ProjectReference Include="..\Rana.Data.Migrations.Postgres\Rana.Data.Migrations.Postgres.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- 문구 원본은 저장소 루트의 locales/. 웹과 같은 파일을 실행 파일에 넣어 읽는다. -->
+    <LocaleFile Include="../../../locales/*.json" />
+    <EmbeddedResource Include="@(LocaleFile)" LogicalName="locales/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- server/만 담은 Docker 컨텍스트처럼 locales/가 없는 곳에서 빌드하면 조용히 넘어가지 않고 멈춘다. -->
+  <Target Name="EnsureLocales" BeforeTargets="BeforeBuild" Condition="'@(LocaleFile)' == ''">
+    <Error Text="locales/*.json을 찾지 못했습니다. 저장소 루트의 locales/ 폴더가 빌드 컨텍스트에 있어야 합니다." />
+  </Target>
 
 </Project>
