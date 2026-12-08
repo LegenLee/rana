@@ -15,7 +15,7 @@
     "@fontsource/roboto": "^5.3.0",
     "@rana/api-client": "workspace:*",
     "@rana/ui": "workspace:*",
-    "@rio-m3e/vue": "^0.8.3",
+    "@rio-m3e/vue": "^0.9.1",
     "vue": "catalog:",
     "vue-i18n": "^11.4.26",
     "vue-router": "^5.6.1"
