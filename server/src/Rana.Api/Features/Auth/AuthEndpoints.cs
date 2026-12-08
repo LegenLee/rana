@@ -89,15 +89,6 @@ public static class AuthEndpoints
         return api;
     }
 
-    public static RouteGroupBuilder MapMeEndpoints(this RouteGroupBuilder api)
-    {
-        api.MapGet("/me", async (CurrentUser current, CancellationToken ct) =>
-            await current.GetAsync(ct) is { } user ? Results.Ok(UserResponse.From(user)) : Results.Unauthorized())
-            .RequireAuthorization()
-            .WithTags("Me");
-        return api;
-    }
-
     private static Task SignInCookieAsync(HttpContext http, User user, Guid sessionId)
     {
         var identity = new ClaimsIdentity(

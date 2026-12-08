@@ -14,8 +14,10 @@ public sealed class Localizer(MessageCatalog catalog)
     public string Text(string key, IReadOnlyDictionary<string, object>? parameters = null) =>
         catalog.Get(Locale, key, parameters);
 
+    /// <summary>요청 언어를 정한다. 요청 시작 때 부르고, 사용자가 자기 언어를 바꾼 뒤에도 다시 부른다 (그래서 처음에 기본값으로 되돌린다).</summary>
     internal async Task ResolveAsync(HttpContext context, CurrentUser currentUser)
     {
+        Locale = catalog.DefaultLocale;
         if (await currentUser.GetAsync(context.RequestAborted) is { Locale: { } userLocale } && catalog.Resolve(userLocale) is { } fromUser)
         {
             Locale = fromUser;

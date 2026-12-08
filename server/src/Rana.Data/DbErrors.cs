@@ -14,4 +14,21 @@ public static class DbErrors
         PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => true,
         _ => false,
     };
+
+    /// <summary>
+    /// Serializable 트랜잭션이 다른 트랜잭션과 겹쳐 되돌려졌는가 (PostgreSQL 40001). 처음부터 다시 하면 된다.
+    /// EF가 감싸서 던지기도 하므로 안쪽 예외까지 따라간다. SQLite는 쓰기를 한 번에 하나씩 하므로 이 실패가 없다.
+    /// </summary>
+    public static bool IsSerializationFailure(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

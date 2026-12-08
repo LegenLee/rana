@@ -85,7 +85,10 @@
     "method_not_allowed": "This method is not allowed on this resource.",
     "internal_error": "Something went wrong on the server. Try again later.",
     "network": "Couldn't reach the server. Try again later.",
-    "unknown": "Something went wrong. Try again later."
+    "unknown": "Something went wrong. Try again later.",
+    "last_admin": "The last administrator can't be demoted or deleted. Appoint another administrator first.",
+    "cannot_delete_self": "You can't delete your own account. Ask another administrator.",
+    "user_not_deleted": "This user is not deleted."
   },
   "server": {
     "createAdmin": {

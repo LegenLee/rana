@@ -6,13 +6,15 @@ using Rana.Api.Auth;
 using Rana.Api.Commands;
 using Rana.Api.Features.Admin;
 using Rana.Api.Features.Auth;
+using Rana.Api.Features.Profiles;
 using Rana.Api.Features.Sessions;
+using Rana.Api.Json;
 using Rana.Api.Localization;
 using Rana.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddSchemaTransformer<OptionalSchemaTransformer>());
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblems.AddMissingCode);
 builder.Services.AddHttpContextAccessor();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -32,6 +34,7 @@ builder.Services.AddRanaAuth(builder.Configuration, builder.Environment);
 builder.Services.AddRanaLocalization(builder.Configuration);
 
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserAdminService>();

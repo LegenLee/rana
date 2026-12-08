@@ -1,19 +1,8 @@
 using Microsoft.AspNetCore.Authentication;
 using Rana.Api.Auth;
 using Rana.Api.Localization;
-using Rana.Core.Entities;
 
 namespace Rana.Api.Features.Sessions;
-
-public sealed record SessionResponse(
-    Guid Id,
-    ClientKind Client,
-    string? ClientName,
-    string? UserAgent,
-    DateTime CreatedAt,
-    DateTime LastSeenAt,
-    DateTime ExpiresAt,
-    bool Current);
 
 /// <summary>로그인된 기기 목록과 다른 기기 로그아웃. HTTP 요청을 받아 SessionService를 부르기만 한다.</summary>
 public static class SessionEndpoints
