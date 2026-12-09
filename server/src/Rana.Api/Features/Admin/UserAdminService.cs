@@ -1,9 +1,9 @@
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Rana.Api.Auth;
 using Rana.Api.Features.Audit;
 using Rana.Api.Features.Auth;
 using Rana.Api.Features.Profiles;
+using Rana.Api.Features.Roles;
 using Rana.Api.Features.Sessions;
 using Rana.Api.Json;
 using Rana.Core.Accounts;
@@ -13,6 +13,7 @@ using Rana.Data;
 
 namespace Rana.Api.Features.Admin;
 
+/// <summary>RoleIds가 null이면 기본 역할을 배정하고, 비었으면 아무것도 배정하지 않는다.</summary>
 public sealed record CreateUserCommand(
     string Username,
     string? Password,
@@ -20,7 +21,8 @@ public sealed record CreateUserCommand(
     string? Email,
     string? Locale,
     string? TimeZone,
-    bool IsAdmin);
+    bool IsAdmin,
+    IReadOnlyList<Guid>? RoleIds = null);
 
 /// <summary>만든 사용자와, 일회용 비밀번호로 만들었다면 그 원문 (이때 한 번만 돌려준다).</summary>
 public sealed record CreatedUser(User User, string? OneTimePassword);
@@ -82,52 +84,91 @@ public sealed class UserAdminService(
         }
 
         var requireChange = configuration.GetValue("Rana:Auth:RequirePasswordChangeOnFirstLogin", false);
-        var user = new User
+        // 역할을 읽고 배정하는 사이에 기본이 바뀌거나 그 역할이 지워지면, 다시 해서 바뀐 것을 보게 Serializable로 묶는다.
+        return await db.SerializableAsync<CreatedUser>(async () =>
         {
-            Username = command.Username,
-            NormalizedUsername = normalizedUsername,
-            PasswordHash = passwordHash,
-            PasswordExpiresAt = oneTimePassword is null ? null : time.GetUtcNow().UtcDateTime + OneTimePassword.Lifetime,
-            MustChangePassword = oneTimePassword is not null || requireChange,
-            IsAdmin = command.IsAdmin,
-        };
+            var user = new User
+            {
+                Username = command.Username,
+                NormalizedUsername = normalizedUsername,
+                PasswordHash = passwordHash,
+                PasswordExpiresAt = oneTimePassword is null ? null : time.GetUtcNow().UtcDateTime + OneTimePassword.Lifetime,
+                MustChangePassword = oneTimePassword is not null || requireChange,
+                IsAdmin = command.IsAdmin,
+            };
 
-        var profile = new ProfileChanges(new(command.Name), new(command.Email), new(command.Locale), new(command.TimeZone));
-        if (await profiles.ApplyAsync(user, profile, cancellationToken) is { } profileProblem)
+            var profile = new ProfileChanges(new(command.Name), new(command.Email), new(command.Locale), new(command.TimeZone));
+            if (await profiles.ApplyAsync(user, profile, cancellationToken) is { } profileProblem)
+            {
+                return profileProblem;
+            }
+
+            db.Users.Add(user);
+            var created = ProfileSnapshot.Of(user);
+            audit.Add(new AuditEntry(AuditEvents.UserCreated, AuditTargets.User, user.Id, new
+            {
+                username = user.Username,
+                created.Name,
+                created.Email,
+                created.Locale,
+                created.TimeZone,
+                isAdmin = user.IsAdmin,
+                oneTimePassword = oneTimePassword is not null,
+            }));
+            // 관리자 권한은 어느 경로로 생기든 user.promoted로 남긴다 (승격만 보고 걸러도 빠지지 않게).
+            if (user.IsAdmin)
+            {
+                audit.Add(new AuditEntry(AuditEvents.UserPromoted, AuditTargets.User, user.Id, new { cause = "created" }));
+            }
+
+            var roleIds = command.RoleIds ?? await db.SystemRoles.Where(r => r.IsDefault).Select(r => r.Id).ToListAsync(cancellationToken);
+            if (await AddRolesAsync(user.Id, roleIds, cancellationToken) is { } roleProblem)
+            {
+                return roleProblem;
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+            {
+                // 위에서 확인한 뒤 같은 아이디나 이메일이 먼저 저장된 경우 (유니크 인덱스). 다른 저장 실패는 그대로 올려 보낸다.
+                return ServiceError.Conflict("username_or_email_taken");
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsForeignKeyViolation(exception))
+            {
+                // 확인한 뒤 역할이 먼저 지워진 경우. Serializable이 직렬화 실패로 먼저 잡으므로 대비일 뿐이다.
+                return ServiceError.BadRequest("role_unknown");
+            }
+
+            return new CreatedUser(user, oneTimePassword);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// 역할 배정과 그 기록을 더한다 (겹친 id는 하나로). 없는 역할이 섞였으면 아무것도 더하지 않고 400이다. 저장은 부르는 쪽이 한다.
+    /// 기본 역할로 배정할 때는 기본 역할의 id를 넘긴다 (기본이 없으면 빈 목록이라 아무것도 배정하지 않는다).
+    /// </summary>
+    private async Task<ServiceError?> AddRolesAsync(Guid userId, IReadOnlyList<Guid> roleIds, CancellationToken cancellationToken)
+    {
+        var wanted = roleIds.Distinct().ToList();
+        var roles = await db.SystemRoles.AsNoTracking()
+            .Where(r => wanted.Contains(r.Id))
+            .Select(r => new RoleSummary(r.Id, r.Name))
+            .ToListAsync(cancellationToken);
+        if (wanted.Where(id => roles.All(r => r.Id != id)).Select(id => (Guid?)id).FirstOrDefault() is { } unknown)
         {
-            return profileProblem;
+            return ServiceError.BadRequest("role_unknown", new Dictionary<string, object> { ["roleId"] = unknown });
         }
 
-        db.Users.Add(user);
-        var created = ProfileSnapshot.Of(user);
-        audit.Add(new AuditEntry(AuditEvents.UserCreate, AuditTargets.User, user.Id, new
+        foreach (var role in roles)
         {
-            username = user.Username,
-            created.Name,
-            created.Email,
-            created.Locale,
-            created.TimeZone,
-            isAdmin = user.IsAdmin,
-            oneTimePassword = oneTimePassword is not null,
-        }));
-        // 관리자 권한은 어느 경로로 생기든 user.promote로 남긴다 (승격만 보고 걸러도 빠지지 않게).
-        if (user.IsAdmin)
-        {
-            audit.Add(new AuditEntry(AuditEvents.UserPromote, AuditTargets.User, user.Id, new { cause = "created" }));
+            db.UserRoles.Add(new UserRole { UserId = userId, RoleId = role.Id });
+            audit.Add(RoleService.Assigned(userId, role, "created"));
         }
 
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-        {
-            // 위에서 확인한 뒤 같은 아이디나 이메일이 먼저 저장된 경우 (유니크 인덱스). 다른 저장 실패는 그대로 올려 보낸다.
-            db.ChangeTracker.Clear();
-            return ServiceError.Conflict("username_or_email_taken");
-        }
-
-        return new CreatedUser(user, oneTimePassword);
+        return null;
     }
 
     /// <summary>사람 계정 목록. 아이디 순이다. 검색어는 아이디, 이름, 이메일에 부분 일치하고 대소문자를 무시한다.</summary>
@@ -158,6 +199,10 @@ public sealed class UserAdminService(
         return new UserPage(page, total);
     }
 
+    /// <summary>사용자들에게 배정된 시스템 역할. 응답에 싣는다.</summary>
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<RoleSummary>>> RolesOfAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
+        db.RolesOfAsync(userIds, cancellationToken);
+
     /// <summary>사람 계정 하나. 삭제된 계정도 돌려준다 (삭제 표시를 보고 복구할 수 있게).</summary>
     public Task<User?> GetAsync(Guid userId, CancellationToken cancellationToken) =>
         db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId && u.Type == UserType.Human, cancellationToken);
@@ -167,7 +212,7 @@ public sealed class UserAdminService(
     /// 관리자 권한을 빼면 이미 로그인한 세션에서도 다음 요청부터 관리자 API가 막힌다 (요청마다 DB에서 읽는다).
     /// </summary>
     public Task<ServiceResult<User>> UpdateAsync(Guid userId, UpdateUserCommand command, CancellationToken cancellationToken) =>
-        SerializableAsync<User>(async () =>
+        db.SerializableAsync<User>(async () =>
         {
             var user = await FindLivingAsync(userId, cancellationToken);
             if (user is null)
@@ -184,12 +229,12 @@ public sealed class UserAdminService(
             // 바뀐 것만 남긴다. 같은 값을 다시 보낸 수정은 기록하지 않는다.
             if (ProfileSnapshot.Changes(before, ProfileSnapshot.Of(user)) is { Count: > 0 } changed)
             {
-                audit.Add(new AuditEntry(AuditEvents.UserUpdate, AuditTargets.User, user.Id, new { changes = changed }));
+                audit.Add(new AuditEntry(AuditEvents.UserUpdated, AuditTargets.User, user.Id, new { changes = changed }));
             }
 
             if (command.IsAdmin is { HasValue: true, Value: var wantsAdmin } && wantsAdmin != user.IsAdmin)
             {
-                audit.Add(new AuditEntry(wantsAdmin ? AuditEvents.UserPromote : AuditEvents.UserDemote, AuditTargets.User, user.Id, new { cause = wantsAdmin ? "promoted" : "demoted" }));
+                audit.Add(new AuditEntry(wantsAdmin ? AuditEvents.UserPromoted : AuditEvents.UserDemoted, AuditTargets.User, user.Id, new { cause = wantsAdmin ? "promoted" : "demoted" }));
             }
 
             if (command.IsAdmin is { HasValue: true, Value: false } && user.IsAdmin)
@@ -232,7 +277,7 @@ public sealed class UserAdminService(
             return Task.FromResult<ServiceResult<User>>(ServiceError.Conflict("cannot_delete_self"));
         }
 
-        return SerializableAsync<User>(async () =>
+        return db.SerializableAsync<User>(async () =>
         {
             var user = await FindLivingAsync(userId, cancellationToken);
             if (user is null)
@@ -256,11 +301,17 @@ public sealed class UserAdminService(
 
             var ended = await sessions.RevokeAllAsync(userId, except: null, cancellationToken);
             // 2026-12-08 삭제할 때 비운 이메일도 기록에는 보관 기간 동안 남김.
-            audit.Add(new AuditEntry(AuditEvents.UserDelete, AuditTargets.User, userId, new { username = user.Username, email = user.Email, endedSessions = ended }));
-            // 관리자 접근을 잃는 것도 user.demote로 남긴다 (복구할 때의 user.promote와 짝).
+            audit.Add(new AuditEntry(AuditEvents.UserDeleted, AuditTargets.User, userId, new { username = user.Username, email = user.Email, endedSessions = ended }));
+            // 관리자 접근을 잃는 것도 user.demoted로 남긴다 (복구할 때의 user.promoted와 짝).
             if (user.IsAdmin)
             {
-                audit.Add(new AuditEntry(AuditEvents.UserDemote, AuditTargets.User, userId, new { cause = "deleted" }));
+                audit.Add(new AuditEntry(AuditEvents.UserDemoted, AuditTargets.User, userId, new { cause = "deleted" }));
+            }
+
+            // 배정은 지우지 않고 남겨 복구할 때 돌아오게 하지만, 삭제된 동안은 아무 권한도 없으므로 잃는 것으로 남긴다.
+            foreach (var role in await db.RolesOf(userId).ToListAsync(cancellationToken))
+            {
+                audit.Add(RoleService.Unassigned(userId, role, "deleted"));
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -270,19 +321,14 @@ public sealed class UserAdminService(
 
     /// <summary>
     /// 삭제된 사용자를 되살린다. 예전 비밀번호는 되살리지 않고 새 일회용 비밀번호를 발급한다. 잠금은 풀리고, 세션은 되살아나지 않는다.
-    /// 삭제할 때 비운 이메일은 돌아오지 않는다.
+    /// 삭제할 때 비운 이메일은 돌아오지 않는다. 역할 배정은 삭제할 때 남겨 둔 것이 돌아온다 (그사이 지워진 역할은 빼고).
     /// </summary>
     public async Task<ServiceResult<IssuedOneTimePassword>> RestoreAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.Type == UserType.Human, cancellationToken);
-        if (user is null)
+        // 해시는 무거우므로 되살릴 수 없는 요청은 먼저 돌려보내고, 트랜잭션 밖에서 한 번만 한다.
+        if (RestoreProblem(await FindHumanAsync(db.Users.AsNoTracking(), userId, cancellationToken)) is { } problem)
         {
-            return ServiceError.NotFound("user_not_found");
-        }
-
-        if (user.DeletedAt is null)
-        {
-            return ServiceError.Conflict("user_not_deleted");
+            return problem;
         }
 
         if (await NewOneTimePasswordAsync(cancellationToken) is not { } issued)
@@ -290,17 +336,43 @@ public sealed class UserAdminService(
             return AuthService.TooBusy;
         }
 
-        user.DeletedAt = null;
-        var expiresAt = ApplyOneTimePassword(user, issued.Hash);
-        audit.Add(new AuditEntry(AuditEvents.UserRestore, AuditTargets.User, user.Id, new { username = user.Username }));
-        if (user.IsAdmin)
+        // 돌아올 역할을 읽은 뒤 그 역할이 지워지면 없는 역할을 되찾았다는 기록이 남으므로, 읽기부터 저장까지 Serializable로 묶는다.
+        return await db.SerializableAsync<IssuedOneTimePassword>(async () =>
         {
-            audit.Add(new AuditEntry(AuditEvents.UserPromote, AuditTargets.User, user.Id, new { cause = "restored" }));
-        }
+            var user = await FindHumanAsync(db.Users, userId, cancellationToken);
+            if (RestoreProblem(user) is { } changed)
+            {
+                return changed;
+            }
 
-        await db.SaveChangesAsync(cancellationToken);
-        return new IssuedOneTimePassword(user, issued.Password, expiresAt);
+            user!.DeletedAt = null;
+            var expiresAt = ApplyOneTimePassword(user, issued.Hash);
+            audit.Add(new AuditEntry(AuditEvents.UserRestored, AuditTargets.User, user.Id, new { username = user.Username }));
+            if (user.IsAdmin)
+            {
+                audit.Add(new AuditEntry(AuditEvents.UserPromoted, AuditTargets.User, user.Id, new { cause = "restored" }));
+            }
+
+            foreach (var role in await db.RolesOf(user.Id).ToListAsync(cancellationToken))
+            {
+                audit.Add(RoleService.Assigned(user.Id, role, "restored"));
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return new IssuedOneTimePassword(user, issued.Password, expiresAt);
+        }, cancellationToken);
     }
+
+    private static Task<User?> FindHumanAsync(IQueryable<User> users, Guid userId, CancellationToken cancellationToken) =>
+        users.SingleOrDefaultAsync(u => u.Id == userId && u.Type == UserType.Human, cancellationToken);
+
+    /// <summary>되살릴 수 없으면 그 까닭. 없는 사람 계정이면 404, 삭제되지 않았으면 409다.</summary>
+    private static ServiceError? RestoreProblem(User? user) => user switch
+    {
+        null => ServiceError.NotFound("user_not_found"),
+        { DeletedAt: null } => ServiceError.Conflict("user_not_deleted"),
+        _ => null,
+    };
 
     /// <summary>
     /// 비밀번호를 잊은 사용자에게 새 일회용 비밀번호를 발급한다. 다른 기기의 세션과 갱신 토큰은 모두 끊고, 잠금도 푼다.
@@ -322,7 +394,7 @@ public sealed class UserAdminService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var ended = await sessions.RevokeAllAsync(user.Id, except: null, cancellationToken);
         var expiresAt = ApplyOneTimePassword(user, issued.Hash);
-        audit.Add(new AuditEntry(AuditEvents.UserOneTimePasswordIssue, AuditTargets.User, user.Id, new { endedSessions = ended }));
+        audit.Add(new AuditEntry(AuditEvents.UserOneTimePasswordIssued, AuditTargets.User, user.Id, new { endedSessions = ended }));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new IssuedOneTimePassword(user, issued.Password, expiresAt);
@@ -344,7 +416,7 @@ public sealed class UserAdminService(
             return null;
         }
 
-        audit.Add(new AuditEntry(AuditEvents.UserUnlock, AuditTargets.User, user.Id, new
+        audit.Add(new AuditEntry(AuditEvents.UserUnlocked, AuditTargets.User, user.Id, new
         {
             lockedUntil = user.LockoutEnd > now ? user.LockoutEnd : null,
             failedAttempts = user.FailedLoginCount,
@@ -391,40 +463,6 @@ public sealed class UserAdminService(
     private IQueryable<User> WhileAnotherAdminRemains(Guid userId) =>
         db.Users.Where(u => u.Id == userId && u.DeletedAt == null
             && (!u.IsAdmin || db.Users.Any(other => other.Id != userId && other.IsAdmin && other.DeletedAt == null && other.Type == UserType.Human)));
-
-    /// <summary>
-    /// Serializable 트랜잭션으로 돌린다. 오류를 돌려주면 되돌리고(추적 중인 변경도 버린다), 성공하면 확정한다.
-    /// PostgreSQL의 READ COMMITTED에서는 두 관리자가 서로를 동시에 내리면 각 문장이 상대를 아직 관리자로 보아 둘 다 성공할 수 있다 (write skew).
-    /// Serializable은 그중 하나를 직렬화 실패로 되돌리므로, 처음부터 다시 해 본다 (그때는 관리자가 하나뿐임을 본다).
-    /// </summary>
-    private async Task<ServiceResult<T>> SerializableAsync<T>(Func<Task<ServiceResult<T>>> work, CancellationToken cancellationToken)
-    {
-        const int maxAttempts = 3;
-        for (var attempt = 1; ; attempt++)
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            try
-            {
-                var result = await work();
-                if (result.Error is null)
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                }
-                else
-                {
-                    // 되돌린 변경이 추적 엔터티에 남아, 같은 요청에서 나중에 저장하는 코드가 생겨도 함께 저장되지 않게 한다.
-                    db.ChangeTracker.Clear();
-                }
-
-                return result;
-            }
-            catch (Exception exception) when (attempt < maxAttempts && DbErrors.IsSerializationFailure(exception))
-            {
-                // 실패한 시도에서 바꾼 엔터티가 다음 시도에 섞이지 않게 비운다.
-                db.ChangeTracker.Clear();
-            }
-        }
-    }
 
     private static ServiceError? UsernameProblem(string username) => Username.Validate(username) switch
     {

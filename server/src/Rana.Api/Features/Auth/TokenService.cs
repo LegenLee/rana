@@ -172,7 +172,7 @@ public sealed class TokenService(RanaDbContext db, SessionService sessions, Audi
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.SecurityStamp, newStamp), CancellationToken.None);
         var ended = await sessions.RevokeAllAsync(userId, except: null, CancellationToken.None);
         await audit.WriteAsync(new AuditEntry(
-            AuditEvents.RefreshTokenReuse,
+            AuditEvents.RefreshTokenReused,
             AuditTargets.User,
             userId,
             new { replayedSessionId, endedSessions = ended },

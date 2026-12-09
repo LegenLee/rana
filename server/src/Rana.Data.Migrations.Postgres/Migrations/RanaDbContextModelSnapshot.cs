@@ -288,10 +288,69 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                     b.HasKey("ProjectId", "UserId", "RoleId")
                         .HasName("pk_project_member_roles");
 
-                    b.HasIndex("RoleId")
-                        .HasDatabaseName("ix_project_member_roles_role_id");
+                    b.HasIndex("ProjectId", "RoleId")
+                        .HasDatabaseName("ix_project_member_roles_project_id_role_id");
 
                     b.ToTable("project_member_roles", (string)null);
+                });
+
+            modelBuilder.Entity("Rana.Core.Entities.ProjectRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<string[]>("Actions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("actions");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_roles");
+
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_project_roles_project_id_id");
+
+                    b.HasIndex("ProjectId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_roles_project_id_normalized_name");
+
+                    b.ToTable("project_roles", (string)null);
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.RefreshToken", b =>
@@ -358,7 +417,7 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
-            modelBuilder.Entity("Rana.Core.Entities.Role", b =>
+            modelBuilder.Entity("Rana.Core.Entities.SystemRole", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -379,43 +438,44 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(1024)")
                         .HasColumnName("description");
 
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("name");
 
-                    b.Property<Guid?>("ProjectId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("project_id");
-
-                    b.Property<string>("Scope")
+                    b.Property<string>("NormalizedName")
                         .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("scope");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("normalized_name");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
-                        .HasName("pk_roles");
+                        .HasName("pk_system_roles");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("IsDefault")
                         .IsUnique()
-                        .HasDatabaseName("ix_roles_name")
-                        .HasFilter("project_id IS NULL");
+                        .HasDatabaseName("ix_system_roles_is_default")
+                        .HasFilter("is_default");
 
-                    b.HasIndex("ProjectId", "Name")
+                    b.HasIndex("NormalizedName")
                         .IsUnique()
-                        .HasDatabaseName("ix_roles_project_id_name")
-                        .HasFilter("project_id IS NOT NULL");
+                        .HasDatabaseName("ix_system_roles_normalized_name");
 
-                    b.ToTable("roles", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_roles_scope_project", "(scope = 'system' AND project_id IS NULL) OR (scope = 'project' AND project_id IS NOT NULL)");
-                        });
+                    b.ToTable("system_roles", (string)null);
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.Tag", b =>
@@ -976,12 +1036,13 @@ namespace Rana.Data.Migrations.Postgres.Migrations
 
             modelBuilder.Entity("Rana.Core.Entities.ProjectMemberRole", b =>
                 {
-                    b.HasOne("Rana.Core.Entities.Role", null)
+                    b.HasOne("Rana.Core.Entities.ProjectRole", null)
                         .WithMany()
-                        .HasForeignKey("RoleId")
+                        .HasForeignKey("ProjectId", "RoleId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_project_member_roles_roles_role_id");
+                        .HasConstraintName("fk_project_member_roles_project_roles_project_id_role_id");
 
                     b.HasOne("Rana.Core.Entities.ProjectMember", null)
                         .WithMany()
@@ -989,6 +1050,16 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_project_member_roles_project_members_project_id_user_id");
+                });
+
+            modelBuilder.Entity("Rana.Core.Entities.ProjectRole", b =>
+                {
+                    b.HasOne("Rana.Core.Entities.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_roles_projects_project_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.RefreshToken", b =>
@@ -1006,15 +1077,6 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
-                });
-
-            modelBuilder.Entity("Rana.Core.Entities.Role", b =>
-                {
-                    b.HasOne("Rana.Core.Entities.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_roles_projects_project_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.Tag", b =>
@@ -1135,12 +1197,12 @@ namespace Rana.Data.Migrations.Postgres.Migrations
 
             modelBuilder.Entity("Rana.Core.Entities.UserRole", b =>
                 {
-                    b.HasOne("Rana.Core.Entities.Role", null)
+                    b.HasOne("Rana.Core.Entities.SystemRole", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_user_roles_roles_role_id");
+                        .HasConstraintName("fk_user_roles_system_roles_role_id");
 
                     b.HasOne("Rana.Core.Entities.User", null)
                         .WithMany()

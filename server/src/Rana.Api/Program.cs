@@ -7,7 +7,9 @@ using Rana.Api.Commands;
 using Rana.Api.Features.Admin;
 using Rana.Api.Features.Audit;
 using Rana.Api.Features.Auth;
+using Rana.Api.Features.Permissions;
 using Rana.Api.Features.Profiles;
+using Rana.Api.Features.Roles;
 using Rana.Api.Features.Sessions;
 using Rana.Api.Json;
 using Rana.Api.Localization;
@@ -42,6 +44,8 @@ builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserAdminService>();
+builder.Services.AddScoped<RoleService>();
+builder.Services.AddScoped<PermissionService>();
 builder.Services.AddHostedService<SessionCleanupService>();
 builder.Services.AddHostedService<AuditRetentionService>();
 
@@ -59,6 +63,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<RanaDbContext>().Database.MigrateAsync();
 }
+
+// create-admin으로 만드는 첫 관리자도 기본 역할을 받도록, 다른 일보다 먼저 심는다.
+await RoleSeeder.SeedDefaultRoleAsync(app.Services, CancellationToken.None);
 
 if (isCreateAdmin)
 {
@@ -89,6 +96,12 @@ v1.MapMeEndpoints();
 v1.MapSessionEndpoints();
 v1.MapAdminUserEndpoints();
 v1.MapAuditEndpoints();
+v1.MapRoleEndpoints();
+v1.MapPermissionEndpoints();
+foreach (var extension in app.Services.GetServices<IApiEndpointExtension>())
+{
+    extension.Map(v1);
+}
 
 await app.RunAsync();
 return 0;

@@ -13,7 +13,8 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
     public DbSet<UserSession> Sessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
-    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<SystemRole> SystemRoles => Set<SystemRole>();
+    public DbSet<ProjectRole> ProjectRoles => Set<ProjectRole>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
@@ -30,7 +31,6 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
     {
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<UserType>().HaveConversion<SnakeCaseEnumConverter<UserType>>().HaveMaxLength(16);
-        configurationBuilder.Properties<RoleScope>().HaveConversion<SnakeCaseEnumConverter<RoleScope>>().HaveMaxLength(16);
         configurationBuilder.Properties<TaskStatusCategory>().HaveConversion<SnakeCaseEnumConverter<TaskStatusCategory>>().HaveMaxLength(16);
         configurationBuilder.Properties<ChangeVia>().HaveConversion<SnakeCaseEnumConverter<ChangeVia>>().HaveMaxLength(16);
         configurationBuilder.Properties<ClientKind>().HaveConversion<SnakeCaseEnumConverter<ClientKind>>().HaveMaxLength(16);
@@ -97,23 +97,34 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
             b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<Role>(b =>
+        modelBuilder.Entity<SystemRole>(b =>
         {
-            b.Property(x => x.Name).HasMaxLength(128);
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.NormalizedName).HasMaxLength(64);
             b.Property(x => x.Description).HasMaxLength(1024);
+            b.Property(x => x.Version).IsConcurrencyToken();
+            b.HasIndex(x => x.NormalizedName).IsUnique();
+            // 기본 역할은 하나만. 동시에 둘을 기본으로 지정해도 하나는 실패한다.
+            b.HasIndex(x => x.IsDefault).IsUnique().HasFilter("is_default");
+        });
+
+        modelBuilder.Entity<ProjectRole>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.NormalizedName).HasMaxLength(64);
+            b.Property(x => x.Description).HasMaxLength(1024);
+            b.Property(x => x.Version).IsConcurrencyToken();
             b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique().HasFilter("project_id IS NOT NULL");
-            b.HasIndex(x => x.Name).IsUnique().HasFilter("project_id IS NULL");
-            b.ToTable(t => t.HasCheckConstraint(
-                "ck_roles_scope_project",
-                "(scope = 'system' AND project_id IS NULL) OR (scope = 'project' AND project_id IS NOT NULL)"));
+            b.HasIndex(x => new { x.ProjectId, x.NormalizedName }).IsUnique();
+            // 배정이 같은 프로젝트의 역할만 가리키게 하는 복합 FK의 대상
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
         });
 
         modelBuilder.Entity<UserRole>(b =>
         {
             b.HasKey(x => new { x.UserId, x.RoleId });
             b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-            b.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<SystemRole>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Project>(b =>
@@ -135,7 +146,11 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         {
             b.HasKey(x => new { x.ProjectId, x.UserId, x.RoleId });
             b.HasOne<ProjectMember>().WithMany().HasForeignKey(x => new { x.ProjectId, x.UserId }).OnDelete(DeleteBehavior.Cascade);
-            b.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+            // 다른 프로젝트의 역할은 가리킬 수 없다 (프로젝트 id까지 함께 맞아야 한다).
+            b.HasOne<ProjectRole>().WithMany()
+                .HasForeignKey(x => new { x.ProjectId, x.RoleId })
+                .HasPrincipalKey(r => new { r.ProjectId, r.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TaskItemStatus>(b =>

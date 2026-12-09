@@ -66,7 +66,7 @@ public sealed class AuthService(RanaDbContext db, SessionService sessions, Token
                 PasswordHasher.Verify(command.Password, DummyHash);
                 slot.Dispose();
                 // 입력한 아이디는 남기지 않는다. 아이디 칸에 비밀번호를 잘못 넣으면 평문으로 쌓이기 때문이다.
-                await audit.CountAsync(AuditEvents.LoginUnknownUser);
+                await audit.CountAsync(AuditEvents.LoginFailedUnknownUser);
                 return InvalidCredentials;
             }
 
@@ -74,7 +74,7 @@ public sealed class AuthService(RanaDbContext db, SessionService sessions, Token
             {
                 PasswordHasher.Verify(command.Password, DummyHash);
                 slot.Dispose();
-                await audit.CountAsync(AuditEvents.LoginWhileLocked, AuditTargets.User, user.Id);
+                await audit.CountAsync(AuditEvents.LoginFailedWhileLocked, AuditTargets.User, user.Id);
                 return InvalidCredentials;
             }
 
@@ -186,7 +186,7 @@ public sealed class AuthService(RanaDbContext db, SessionService sessions, Token
         user.PasswordExpiresAt = null;
         user.MustChangePassword = false;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
-        audit.Add(new AuditEntry(AuditEvents.UserPasswordChange, AuditTargets.User, user.Id, new { endedSessions = ended }));
+        audit.Add(new AuditEntry(AuditEvents.UserPasswordChanged, AuditTargets.User, user.Id, new { endedSessions = ended }));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return user;
@@ -250,7 +250,7 @@ public sealed class AuthService(RanaDbContext db, SessionService sessions, Token
     }
 
     private static AuditEntry LockoutEntry(Guid userId, LockCause cause) => new(
-        AuditEvents.Lockout,
+        AuditEvents.LockedOut,
         AuditTargets.User,
         userId,
         new { cause = cause == LockCause.Login ? "login" : "password_change" });

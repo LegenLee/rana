@@ -72,7 +72,7 @@ public sealed record ServiceError(int Status, string Code, IReadOnlyDictionary<s
 {
     public static ServiceError BadRequest(string code, IReadOnlyDictionary<string, object>? parameters = null) => new(StatusCodes.Status400BadRequest, code, parameters);
     public static ServiceError Unauthorized(string code) => new(StatusCodes.Status401Unauthorized, code);
-    public static ServiceError Forbidden(string code) => new(StatusCodes.Status403Forbidden, code);
+    public static ServiceError Forbidden(string code, IReadOnlyDictionary<string, object>? parameters = null) => new(StatusCodes.Status403Forbidden, code, parameters);
     public static ServiceError NotFound(string code) => new(StatusCodes.Status404NotFound, code);
     public static ServiceError Conflict(string code) => new(StatusCodes.Status409Conflict, code);
     public static ServiceError Locked(string code) => new(StatusCodes.Status423Locked, code);

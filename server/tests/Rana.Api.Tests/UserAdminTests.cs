@@ -54,7 +54,7 @@ public sealed class UserAdminTests : IDisposable
 
         using var document = JsonDocument.Parse(await admin.GetStringAsync($"{Users}/{id}"));
 
-        string[] expected = ["id", "username", "name", "email", "locale", "timeZone", "isAdmin", "mustChangePassword", "lockedUntil", "createdAt", "deletedAt"];
+        string[] expected = ["id", "username", "name", "email", "locale", "timeZone", "isAdmin", "roles", "mustChangePassword", "lockedUntil", "createdAt", "deletedAt"];
         Assert.Equal(expected.Order(), document.RootElement.EnumerateObject().Select(p => p.Name).Order());
     }
 

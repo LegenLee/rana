@@ -32,7 +32,10 @@ public sealed class ProjectMember
     public DateTime JoinedAt { get; set; }
 }
 
-/// <summary>프로젝트 일반 사용자에게 프로젝트 역할을 배정한다.</summary>
+/// <summary>
+/// 프로젝트 일반 사용자에게 프로젝트 역할을 배정한다. 역할은 같은 프로젝트의 것만 가리킬 수 있다 (복합 FK).
+/// 구성원에서 빠지면 함께 지워진다.
+/// </summary>
 public sealed class ProjectMemberRole
 {
     public Guid ProjectId { get; set; }

@@ -1,6 +1,7 @@
 using Rana.Api.Auth;
 using Rana.Api.Features.Profiles;
 using Rana.Api.Localization;
+using Rana.Core.Entities;
 
 namespace Rana.Api.Features.Admin;
 
@@ -24,19 +25,20 @@ public static class AdminUserEndpoints
             }
 
             var page = await service.ListAsync(query, ct);
+            var roles = await service.RolesOfAsync([.. page.Users.Select(u => u.Id)], ct);
             var now = time.GetUtcNow().UtcDateTime;
-            return Results.Ok(new UserListResponse([.. page.Users.Select(u => AdminUserResponse.From(u, now))], page.Total));
+            return Results.Ok(new UserListResponse([.. page.Users.Select(u => AdminUserResponse.From(u, roles[u.Id], now))], page.Total));
         });
 
         users.MapGet("/{id:guid}", async (Guid id, UserAdminService service, Localizer localizer, TimeProvider time, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } user
-                ? Results.Ok(AdminUserResponse.From(user, time.GetUtcNow().UtcDateTime))
+                ? Results.Ok(await ResponseAsync(user, service, time, ct))
                 : ApiProblems.From(ServiceError.NotFound("user_not_found"), localizer));
 
         users.MapPost("", async (CreateUserRequest request, UserAdminService service, Localizer localizer, TimeProvider time, CancellationToken ct) =>
         {
             var result = await service.CreateAsync(
-                new CreateUserCommand(request.Username, request.Password, request.Name, request.Email, request.Locale, request.TimeZone, request.IsAdmin),
+                new CreateUserCommand(request.Username, request.Password, request.Name, request.Email, request.Locale, request.TimeZone, request.IsAdmin, request.RoleIds),
                 ct);
             if (result.Error is { } error)
             {
@@ -46,7 +48,7 @@ public static class AdminUserEndpoints
             var created = result.Value!;
             return Results.Created(
                 $"/api/v1/admin/users/{created.User.Id}",
-                new CreateUserResponse(AdminUserResponse.From(created.User, time.GetUtcNow().UtcDateTime), created.OneTimePassword, created.User.PasswordExpiresAt));
+                new CreateUserResponse(await ResponseAsync(created.User, service, time, ct), created.OneTimePassword, created.User.PasswordExpiresAt));
         });
 
         users.MapPatch("/{id:guid}", async (Guid id, UpdateUserRequest request, UserAdminService service, Localizer localizer, TimeProvider time, CancellationToken ct) =>
@@ -55,7 +57,7 @@ public static class AdminUserEndpoints
             var result = await service.UpdateAsync(id, new UpdateUserCommand(profile, request.IsAdmin), ct);
             return result.Error is { } error
                 ? ApiProblems.From(error, localizer)
-                : Results.Ok(AdminUserResponse.From(result.Value!, time.GetUtcNow().UtcDateTime));
+                : Results.Ok(await ResponseAsync(result.Value!, service, time, ct));
         });
 
         users.MapDelete("/{id:guid}", async (Guid id, UserAdminService service, CurrentUser current, Localizer localizer, CancellationToken ct) =>
@@ -73,7 +75,7 @@ public static class AdminUserEndpoints
             }
 
             var restored = result.Value!;
-            return Results.Ok(new RestoredUserResponse(AdminUserResponse.From(restored.User, time.GetUtcNow().UtcDateTime), restored.OneTimePassword, restored.ExpiresAt));
+            return Results.Ok(new RestoredUserResponse(await ResponseAsync(restored.User, service, time, ct), restored.OneTimePassword, restored.ExpiresAt));
         });
 
         users.MapPost("/{id:guid}/one-time-password", async (Guid id, UserAdminService service, Localizer localizer, CancellationToken ct) =>
@@ -88,5 +90,11 @@ public static class AdminUserEndpoints
             await service.UnlockAsync(id, ct) is { } error ? ApiProblems.From(error, localizer) : Results.NoContent());
 
         return api;
+    }
+
+    private static async Task<AdminUserResponse> ResponseAsync(User user, UserAdminService service, TimeProvider time, CancellationToken ct)
+    {
+        var roles = await service.RolesOfAsync([user.Id], ct);
+        return AdminUserResponse.From(user, roles[user.Id], time.GetUtcNow().UtcDateTime);
     }
 }

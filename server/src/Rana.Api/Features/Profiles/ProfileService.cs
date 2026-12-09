@@ -47,7 +47,7 @@ public sealed record ProfileSnapshot(string? Name, string? Email, string? Locale
 public sealed class ProfileService(RanaDbContext db, AuditWriter audit)
 {
     /// <summary>
-    /// 내 프로필을 고치고 저장한다. 바뀐 것이 있으면 user.update(행위자와 대상이 같은 사람)를 같은 저장에서 남긴다.
+    /// 내 프로필을 고치고 저장한다. 바뀐 것이 있으면 user.updated(행위자와 대상이 같은 사람)를 같은 저장에서 남긴다.
     /// 저장이 실패하면 추적 중인 변경을 버린다 (같은 요청의 나중 저장에 섞이지 않게).
     /// </summary>
     public async Task<ServiceError?> UpdateOwnAsync(User user, ProfileChanges changes, CancellationToken cancellationToken)
@@ -60,7 +60,7 @@ public sealed class ProfileService(RanaDbContext db, AuditWriter audit)
 
         if (ProfileSnapshot.Changes(before, ProfileSnapshot.Of(user)) is { Count: > 0 } changed)
         {
-            audit.Add(new AuditEntry(AuditEvents.UserUpdate, AuditTargets.User, user.Id, new { changes = changed }));
+            audit.Add(new AuditEntry(AuditEvents.UserUpdated, AuditTargets.User, user.Id, new { changes = changed }));
         }
 
         try

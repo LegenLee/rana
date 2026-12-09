@@ -98,7 +98,7 @@ public sealed class PasswordHashGateTests
     public async Task The_hash_slot_is_free_while_a_failure_is_still_being_written()
     {
         // 한 사람만 해시할 수 있고 기다릴 수 없는 서버. 실패 기록 쓰기가 멈춰 있는 동안에도 자리는 이미 비어 있어야 한다.
-        var hold = new HoldAuditInterceptor(AuditEvents.LoginUnknownUser);
+        var hold = new HoldAuditInterceptor(AuditEvents.LoginFailedUnknownUser);
         using var factory = new RanaApiFactory(
             new Dictionary<string, string> { ["Rana:Auth:MaxConcurrentHashes"] = "1", ["Rana:Auth:HashQueueLimit"] = "0" },
             AuditTestKit.With(hold));

@@ -13,58 +13,81 @@ public enum AuditRetentionClass
     Long,
 }
 
+// 2026-12-09 사건 키와 이름을 과거형으로 바꿈. 같은 꼴(영역.동사)인 권한 동작의 키와 헷갈리지 않게 함.
 /// <summary>
-/// 감사 사건 키. 코드에 고정하고, 한 번 정한 키의 뜻은 바꾸지 않는다 (바꿔야 하면 새 키를 만든다).
-/// 화면 이름은 locales의 audit.{키}에 있다.
+/// 감사 사건 키. 일어난 일을 과거형으로 적는다 (user.created, role.assigned). 할 수 있는 일인 권한 동작(Permissions.ActionCatalog)과 다르다.
+/// 코드에 고정하고, 한 번 정한 키의 뜻은 바꾸지 않는다 (바꿔야 하면 새 키를 만든다). 화면 이름은 locales의 audit.{키}에 있다.
 /// </summary>
 public static class AuditEvents
 {
-    public const string UserCreate = "user.create";
-    public const string UserUpdate = "user.update";
-    public const string UserPromote = "user.promote";
-    public const string UserDemote = "user.demote";
-    public const string UserDelete = "user.delete";
-    public const string UserRestore = "user.restore";
-    public const string UserOneTimePasswordIssue = "user.otp_issue";
-    public const string UserUnlock = "user.unlock";
-    public const string UserPasswordChange = "user.password_change";
+    public const string UserCreated = "user.created";
+    public const string UserUpdated = "user.updated";
+    public const string UserPromoted = "user.promoted";
+    public const string UserDemoted = "user.demoted";
+    public const string UserDeleted = "user.deleted";
+    public const string UserRestored = "user.restored";
+    public const string UserOneTimePasswordIssued = "user.otp_issued";
+    public const string UserUnlocked = "user.unlocked";
+    public const string UserPasswordChanged = "user.password_changed";
 
     public const string LoginSucceeded = "auth.login_succeeded";
     public const string LoginFailed = "auth.login_failed";
 
     /// <summary>집계: 잠긴 계정에 대한 시도 (대상 계정이 키에 들어감)</summary>
-    public const string LoginWhileLocked = "auth.login_while_locked";
+    public const string LoginFailedWhileLocked = "auth.login_failed_while_locked";
 
     /// <summary>집계: 없는 아이디로 한 시도 (입력값은 남기지 않음)</summary>
-    public const string LoginUnknownUser = "auth.login_unknown_user";
+    public const string LoginFailedUnknownUser = "auth.login_failed_unknown_user";
 
-    public const string Lockout = "auth.lockout";
+    public const string LockedOut = "auth.locked_out";
     public const string PasswordChangeFailed = "auth.password_change_failed";
-    public const string RefreshTokenReuse = "auth.refresh_reuse";
+    public const string RefreshTokenReused = "auth.refresh_token_reused";
 
-    public const string SessionRevoke = "session.revoke";
+    public const string SessionRevoked = "session.revoked";
+
+    public const string RoleCreated = "role.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 설명, 동작).</summary>
+    public const string RoleUpdated = "role.updated";
+
+    /// <summary>잃는 사람마다 role.unassigned(cause role_deleted)가 함께 남는다.</summary>
+    public const string RoleDeleted = "role.deleted";
+
+    public const string RoleMadeDefault = "role.made_default";
+
+    /// <summary>대상은 사용자다. 계정을 만들거나 복구하며 생기는 배정도 남긴다 (cause created, restored).</summary>
+    public const string RoleAssigned = "role.assigned";
+
+    /// <summary>대상은 사용자다. 계정 삭제와 역할 삭제로 잃는 것도 남긴다 (cause deleted, role_deleted).</summary>
+    public const string RoleUnassigned = "role.unassigned";
 
     public const string AuditPurged = "audit.purged";
 
     public static readonly FrozenDictionary<string, AuditRetentionClass> All = new Dictionary<string, AuditRetentionClass>
     {
-        [UserCreate] = AuditRetentionClass.Long,
-        [UserUpdate] = AuditRetentionClass.Long,
-        [UserPromote] = AuditRetentionClass.Long,
-        [UserDemote] = AuditRetentionClass.Long,
-        [UserDelete] = AuditRetentionClass.Long,
-        [UserRestore] = AuditRetentionClass.Long,
-        [UserOneTimePasswordIssue] = AuditRetentionClass.Long,
-        [UserUnlock] = AuditRetentionClass.Long,
-        [UserPasswordChange] = AuditRetentionClass.Long,
+        [UserCreated] = AuditRetentionClass.Long,
+        [UserUpdated] = AuditRetentionClass.Long,
+        [UserPromoted] = AuditRetentionClass.Long,
+        [UserDemoted] = AuditRetentionClass.Long,
+        [UserDeleted] = AuditRetentionClass.Long,
+        [UserRestored] = AuditRetentionClass.Long,
+        [UserOneTimePasswordIssued] = AuditRetentionClass.Long,
+        [UserUnlocked] = AuditRetentionClass.Long,
+        [UserPasswordChanged] = AuditRetentionClass.Long,
         [LoginSucceeded] = AuditRetentionClass.Short,
         [LoginFailed] = AuditRetentionClass.Short,
-        [LoginWhileLocked] = AuditRetentionClass.Short,
-        [LoginUnknownUser] = AuditRetentionClass.Short,
-        [Lockout] = AuditRetentionClass.Long,
+        [LoginFailedWhileLocked] = AuditRetentionClass.Short,
+        [LoginFailedUnknownUser] = AuditRetentionClass.Short,
+        [LockedOut] = AuditRetentionClass.Long,
         [PasswordChangeFailed] = AuditRetentionClass.Long,
-        [RefreshTokenReuse] = AuditRetentionClass.Long,
-        [SessionRevoke] = AuditRetentionClass.Short,
+        [RefreshTokenReused] = AuditRetentionClass.Long,
+        [SessionRevoked] = AuditRetentionClass.Short,
+        [RoleCreated] = AuditRetentionClass.Long,
+        [RoleUpdated] = AuditRetentionClass.Long,
+        [RoleDeleted] = AuditRetentionClass.Long,
+        [RoleMadeDefault] = AuditRetentionClass.Long,
+        [RoleAssigned] = AuditRetentionClass.Long,
+        [RoleUnassigned] = AuditRetentionClass.Long,
         [AuditPurged] = AuditRetentionClass.Long,
     }.ToFrozenDictionary();
 }
@@ -74,5 +97,6 @@ public static class AuditTargets
 {
     public const string User = "user";
     public const string Session = "session";
+    public const string Role = "role";
     public const string AuditLog = "audit_log";
 }

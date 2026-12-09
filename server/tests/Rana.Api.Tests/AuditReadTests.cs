@@ -66,12 +66,12 @@ public sealed class AuditReadTests : IDisposable
         var start = DateTime.UtcNow - TimeSpan.FromDays(1);
         for (var i = 0; i < 5; i++)
         {
-            await AddAsync(AuditEvents.UserUnlock, start + TimeSpan.FromMinutes(i));
+            await AddAsync(AuditEvents.UserUnlocked, start + TimeSpan.FromMinutes(i));
         }
 
-        var first = await ReadAsync(admin, $"?event={AuditEvents.UserUnlock}&limit=2");
-        var second = await ReadAsync(admin, $"?event={AuditEvents.UserUnlock}&limit=2&before={first[^1].Id}");
-        var last = await ReadAsync(admin, $"?event={AuditEvents.UserUnlock}&limit=2&before={second[^1].Id}");
+        var first = await ReadAsync(admin, $"?event={AuditEvents.UserUnlocked}&limit=2");
+        var second = await ReadAsync(admin, $"?event={AuditEvents.UserUnlocked}&limit=2&before={first[^1].Id}");
+        var last = await ReadAsync(admin, $"?event={AuditEvents.UserUnlocked}&limit=2&before={second[^1].Id}");
 
         var all = first.Concat(second).Concat(last).ToList();
         Assert.Equal(5, all.Select(l => l.Id).Distinct().Count());
@@ -86,11 +86,11 @@ public sealed class AuditReadTests : IDisposable
         var moment = DateTime.UtcNow - TimeSpan.FromHours(1);
         for (var i = 0; i < 4; i++)
         {
-            await AddAsync(AuditEvents.UserUnlock, moment);
+            await AddAsync(AuditEvents.UserUnlocked, moment);
         }
 
-        var first = await ReadAsync(admin, $"?event={AuditEvents.UserUnlock}&limit=2");
-        var rest = await ReadAsync(admin, $"?event={AuditEvents.UserUnlock}&limit=10&before={first[^1].Id}");
+        var first = await ReadAsync(admin, $"?event={AuditEvents.UserUnlocked}&limit=2");
+        var rest = await ReadAsync(admin, $"?event={AuditEvents.UserUnlocked}&limit=10&before={first[^1].Id}");
 
         Assert.Equal(4, first.Concat(rest).Select(l => l.Id).Distinct().Count());
     }
@@ -116,19 +116,19 @@ public sealed class AuditReadTests : IDisposable
         var admin = await AdminAsync();
         var target = Guid.CreateVersion7();
         var t = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
-        await AddAsync(AuditEvents.UserUnlock, t, target);
-        await AddAsync(AuditEvents.UserUnlock, t + TimeSpan.FromHours(1), target);
-        await AddAsync(AuditEvents.UserUnlock, t + TimeSpan.FromHours(2), target);
-        await AddAsync(AuditEvents.UserDelete, t + TimeSpan.FromHours(1), target);
+        await AddAsync(AuditEvents.UserUnlocked, t, target);
+        await AddAsync(AuditEvents.UserUnlocked, t + TimeSpan.FromHours(1), target);
+        await AddAsync(AuditEvents.UserUnlocked, t + TimeSpan.FromHours(2), target);
+        await AddAsync(AuditEvents.UserDeleted, t + TimeSpan.FromHours(1), target);
 
-        var range = await ReadAsync(admin, $"?targetType=user&targetId={target}&event={AuditEvents.UserUnlock}&from=2026-11-01T00:00:00Z&to=2026-11-01T02:00:00Z");
+        var range = await ReadAsync(admin, $"?targetType=user&targetId={target}&event={AuditEvents.UserUnlocked}&from=2026-11-01T00:00:00Z&to=2026-11-01T02:00:00Z");
 
         Assert.Equal([t + TimeSpan.FromHours(1), t], range.Select(l => l.OccurredAt));
         var bossId = await _factory.QueryDbAsync(db => db.Users.Single(u => u.NormalizedUsername == "boss").Id);
         await admin.PostAsJsonAsync("/api/v1/admin/users", new { username = "member", password = Password });
         var byBoss = await ReadAsync(admin, $"?actorId={bossId}");
         Assert.All(byBoss, l => Assert.Equal(bossId, l.ActorId));
-        Assert.Contains(byBoss, l => l.Event == AuditEvents.UserCreate);
+        Assert.Contains(byBoss, l => l.Event == AuditEvents.UserCreated);
     }
 
     [Fact]
@@ -142,9 +142,9 @@ public sealed class AuditReadTests : IDisposable
             await LoginAsync(_factory.CreateClient(), "nobody", Password);
         }
 
-        var created = Assert.Single(await ReadAsync(admin, $"?event={AuditEvents.UserCreate}&actorId={await _factory.QueryDbAsync(db => db.Users.Single(u => u.NormalizedUsername == "boss").Id)}"));
+        var created = Assert.Single(await ReadAsync(admin, $"?event={AuditEvents.UserCreated}&actorId={await _factory.QueryDbAsync(db => db.Users.Single(u => u.NormalizedUsername == "boss").Id)}"));
         // 정각을 사이에 두면 1시간 구간이 둘로 나뉠 수 있어, 첫 행만 보되 횟수는 합으로 본다.
-        var unknownRows = await ReadAsync(admin, $"?event={AuditEvents.LoginUnknownUser}");
+        var unknownRows = await ReadAsync(admin, $"?event={AuditEvents.LoginFailedUnknownUser}");
         var unknown = unknownRows[0];
 
         Assert.Equal(("boss", "The Boss", AuditActorKind.User, AuditVia.Web), (created.ActorUsername, created.ActorName, created.ActorKind, created.Via));
@@ -168,18 +168,19 @@ public sealed class AuditReadTests : IDisposable
         var now = DateTime.UtcNow;
         await AddAsync(AuditEvents.LoginFailed, now - TimeSpan.FromDays(100));
         await AddAsync(AuditEvents.LoginFailed, now - TimeSpan.FromDays(10));
-        await AddAsync(AuditEvents.UserDelete, now - TimeSpan.FromDays(100));
-        await AddAsync(AuditEvents.UserDelete, now - TimeSpan.FromDays(400));
+        await AddAsync(AuditEvents.UserDeleted, now - TimeSpan.FromDays(100));
+        await AddAsync(AuditEvents.UserDeleted, now - TimeSpan.FromDays(400));
         // 잠김과 도난 판정은 드물고 사건 대응에 값져서 1년 갈래다.
-        await AddAsync(AuditEvents.Lockout, now - TimeSpan.FromDays(100));
-        await AddAsync(AuditEvents.RefreshTokenReuse, now - TimeSpan.FromDays(100));
+        await AddAsync(AuditEvents.LockedOut, now - TimeSpan.FromDays(100));
+        await AddAsync(AuditEvents.RefreshTokenReused, now - TimeSpan.FromDays(100));
 
         Assert.Equal(2, await PurgeAsync(_factory));
 
+        // 서버가 켜질 때 심는 기본 역할의 role.created는 갓 남은 것이라 남는다. 비교에서 뺀다.
         var left = await _factory.LogsAsync();
         Assert.Equal(
-            [(AuditEvents.UserDelete, 100), (AuditEvents.Lockout, 100), (AuditEvents.RefreshTokenReuse, 100), (AuditEvents.LoginFailed, 10)],
-            left.Where(l => l.Event != AuditEvents.AuditPurged).Select(l => (l.Event, (int)Math.Round((now - l.OccurredAt).TotalDays))));
+            [(AuditEvents.UserDeleted, 100), (AuditEvents.LockedOut, 100), (AuditEvents.RefreshTokenReused, 100), (AuditEvents.LoginFailed, 10)],
+            left.Where(l => l.Event is not (AuditEvents.AuditPurged or AuditEvents.RoleCreated)).Select(l => (l.Event, (int)Math.Round((now - l.OccurredAt).TotalDays))));
         var purged = Assert.Single(await _factory.LogsAsync(AuditEvents.AuditPurged));
         Assert.Equal((AuditActorKind.System, AuditVia.Server, 2), (purged.ActorKind, purged.Via, DetailsOf(purged).GetProperty("deleted").GetInt32()));
     }
@@ -196,17 +197,18 @@ public sealed class AuditReadTests : IDisposable
         await factory.WithDbAsync(db =>
         {
             db.AuditLogs.Add(new AuditLog { Event = AuditEvents.LoginFailed, OccurredAt = now - TimeSpan.FromDays(30) });
-            db.AuditLogs.Add(new AuditLog { Event = AuditEvents.UserDelete, OccurredAt = now - TimeSpan.FromDays(30) });
+            db.AuditLogs.Add(new AuditLog { Event = AuditEvents.UserDeleted, OccurredAt = now - TimeSpan.FromDays(30) });
         });
 
         Assert.Equal(0, await PurgeAsync(factory));
-        Assert.Equal(2, (await factory.LogsAsync()).Count);
+        // 기본 역할을 심은 기록은 빼고 센다.
+        Assert.Equal(2, (await factory.LogsAsync()).Count(l => l.Event != AuditEvents.RoleCreated));
     }
 
     [Fact]
     public async Task Nothing_to_purge_leaves_no_purge_record()
     {
-        await AddAsync(AuditEvents.UserDelete, DateTime.UtcNow);
+        await AddAsync(AuditEvents.UserDeleted, DateTime.UtcNow);
 
         Assert.Equal(0, await PurgeAsync(_factory));
         Assert.Empty(await _factory.LogsAsync(AuditEvents.AuditPurged));

@@ -8,12 +8,17 @@ using Rana.Core.Entities;
 
 namespace Rana.Api.Tests;
 
-/// <summary>그 사건의 감사 기록을 저장하려 하면 실패시킨다. 기록이 실패하면 바꾸는 일도 되돌려지는지 보려는 것이다.</summary>
+/// <summary>
+/// 그 사건의 감사 기록을 저장하려 하면 실패시킨다. 기록이 실패하면 바꾸는 일도 되돌려지는지 보려는 것이다.
+/// Armed를 끄면 통과시킨다 (서버가 켜질 때 심는 기본 역할처럼 준비 단계에서도 남는 사건을 시험할 때).
+/// </summary>
 public sealed class FailAuditInterceptor(string @event) : SaveChangesInterceptor
 {
+    public bool Armed { get; set; } = true;
+
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        if (eventData.Context!.ChangeTracker.Entries<AuditLog>().Any(e => e.State == EntityState.Added && e.Entity.Event == @event))
+        if (Armed && eventData.Context!.ChangeTracker.Entries<AuditLog>().Any(e => e.State == EntityState.Added && e.Entity.Event == @event))
         {
             throw new DbUpdateException($"Injected failure while saving the audit record '{@event}'.");
         }

@@ -55,7 +55,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Creating_a_user_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserCreate);
+        using var factory = Failing(AuditEvents.UserCreated);
 
         // 관리자부터 만들 수 없으니 서비스를 바로 불러 확인한다.
         await Assert.ThrowsAsync<DbUpdateException>(() => factory.CreateUserAsync("boss", Password, isAdmin: true));
@@ -66,7 +66,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Updating_a_user_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserUpdate);
+        using var factory = Failing(AuditEvents.UserUpdated);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await factory.CreateUserAsync("member", Password);
 
@@ -79,7 +79,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Demoting_an_admin_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserDemote);
+        using var factory = Failing(AuditEvents.UserDemoted);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var deputy = await factory.CreateUserAsync("deputy", Password, isAdmin: true);
 
@@ -93,7 +93,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Deleting_a_user_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserDelete);
+        using var factory = Failing(AuditEvents.UserDeleted);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await SignedInAsync(factory, "member");
 
@@ -106,7 +106,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Restoring_a_user_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserRestore);
+        using var factory = Failing(AuditEvents.UserRestored);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await factory.CreateUserAsync("member", Password);
         await admin.DeleteAsync($"{Users}/{member.User.Id}");
@@ -120,7 +120,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Issuing_a_one_time_password_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserOneTimePasswordIssue);
+        using var factory = Failing(AuditEvents.UserOneTimePasswordIssued);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await SignedInAsync(factory, "member");
 
@@ -134,7 +134,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Unlocking_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserUnlock);
+        using var factory = Failing(AuditEvents.UserUnlocked);
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await factory.CreateUserAsync("member", Password);
         await factory.WithDbAsync(db => db.Users.Single(u => u.Id == member.User.Id).LockoutEnd = DateTime.UtcNow + TimeSpan.FromMinutes(5));
@@ -148,7 +148,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Changing_a_password_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.UserPasswordChange);
+        using var factory = Failing(AuditEvents.UserPasswordChanged);
         var member = await SignedInAsync(factory, "member");
         var desktop = await LoginTokensAsync(factory.CreateClient(), "member", Password);
 
@@ -188,7 +188,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task A_lockout_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.Lockout);
+        using var factory = Failing(AuditEvents.LockedOut);
         var member = await factory.CreateUserAsync("member", Password);
         await factory.WithDbAsync(db => db.Users.Single(u => u.Id == member.User.Id).FailedLoginCount = AuthService.MaxFailedAttempts - 1);
 
@@ -201,7 +201,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task A_lockout_found_while_reserving_an_attempt_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.Lockout);
+        using var factory = Failing(AuditEvents.LockedOut);
         var member = await factory.CreateUserAsync("member", Password);
         // 한도만큼 선점했는데 잠기지 않은 상태 (검증 도중 요청이 끊긴 경우). 다음 시도의 선점이 이를 잠금으로 바꾼다.
         await factory.WithDbAsync(db => db.Users.Single(u => u.Id == member.User.Id).FailedLoginCount = AuthService.MaxFailedAttempts);
@@ -216,7 +216,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Signing_out_another_device_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.SessionRevoke);
+        using var factory = Failing(AuditEvents.SessionRevoked);
         var browser = await SignedInAsync(factory, "member");
         var desktop = await LoginTokensAsync(factory.CreateClient(), "member", Password);
 
@@ -229,7 +229,7 @@ public sealed class AuditIntegrityTests
     [Fact]
     public async Task Ending_all_sessions_after_token_reuse_is_undone_when_its_record_fails()
     {
-        using var factory = Failing(AuditEvents.RefreshTokenReuse);
+        using var factory = Failing(AuditEvents.RefreshTokenReused);
         var browser = await SignedInAsync(factory, "member");
         var client = factory.CreateClient();
         var first = await LoginTokensAsync(client, "member", Password);
@@ -271,21 +271,21 @@ public sealed class AuditIntegrityTests
             second.PatchAsJsonAsync($"{Users}/{firstId}", new { isAdmin = false }));
 
         var winner = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
-        var demotion = Assert.Single(await factory.LogsAsync(AuditEvents.UserDemote));
+        var demotion = Assert.Single(await factory.LogsAsync(AuditEvents.UserDemoted));
         Assert.Equal(winner == responses[0] ? secondId : firstId, demotion.TargetId);
     }
 
     [Fact]
     public async Task A_retried_serializable_update_is_recorded_once()
     {
-        using var factory = new RanaApiFactory(services: With(new SerializationFailureOnceInterceptor(AuditEvents.UserUpdate)));
+        using var factory = new RanaApiFactory(services: With(new SerializationFailureOnceInterceptor(AuditEvents.UserUpdated)));
         var admin = await SignedInAsync(factory, "boss", isAdmin: true);
         var member = await factory.CreateUserAsync("member", Password);
 
         var response = await admin.PatchAsJsonAsync($"{Users}/{member.User.Id}", new { name = "Member" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Single(await factory.LogsAsync(AuditEvents.UserUpdate));
+        Assert.Single(await factory.LogsAsync(AuditEvents.UserUpdated));
         Assert.Equal("Member", await factory.QueryDbAsync(db => db.Users.Single(u => u.Id == member.User.Id).Name));
     }
 
@@ -310,7 +310,7 @@ public sealed class AuditIntegrityTests
 
         Assert.True(cancel.IsCancellationRequested);
         Assert.Single(await factory.LogsAsync(AuditEvents.LoginFailed));
-        Assert.Single(await factory.LogsAsync(AuditEvents.Lockout));
+        Assert.Single(await factory.LogsAsync(AuditEvents.LockedOut));
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class AuditIntegrityTests
                 .SignInAsync(new SignInCommand("member", Password, ClientKind.Web, null, null), cancel.Token);
         }
 
-        Assert.Equal(1, Assert.Single(await factory.LogsAsync(AuditEvents.LoginWhileLocked)).Count);
+        Assert.Equal(1, Assert.Single(await factory.LogsAsync(AuditEvents.LoginFailedWhileLocked)).Count);
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class AuditIntegrityTests
         }
 
         Assert.Single(await factory.LogsAsync(AuditEvents.PasswordChangeFailed));
-        Assert.Equal("password_change", DetailsOf(Assert.Single(await factory.LogsAsync(AuditEvents.Lockout))).GetProperty("cause").GetString());
+        Assert.Equal("password_change", DetailsOf(Assert.Single(await factory.LogsAsync(AuditEvents.LockedOut))).GetProperty("cause").GetString());
     }
 
     // ── C. 내용 ──
@@ -407,7 +407,7 @@ public sealed class AuditIntegrityTests
         await using var scope = factory.Services.CreateAsyncScope();
         var writer = scope.ServiceProvider.GetRequiredService<AuditWriter>();
         Assert.Throws<InvalidOperationException>(() =>
-            writer.Add(new AuditEntry(AuditEvents.UserUpdate, Details: new { text = new string('x', AuditWriter.DetailsMaxLength) })));
+            writer.Add(new AuditEntry(AuditEvents.UserUpdated, Details: new { text = new string('x', AuditWriter.DetailsMaxLength) })));
     }
 
     [Fact]
@@ -429,7 +429,7 @@ public sealed class AuditIntegrityTests
         // 프로젝트와 세션에는 FK가 없다. 지워진 것을 가리켜도 저장된다.
         await factory.WithDbAsync(db => db.AuditLogs.Add(new AuditLog
         {
-            Event = AuditEvents.SessionRevoke,
+            Event = AuditEvents.SessionRevoked,
             OccurredAt = DateTime.UtcNow,
             SessionId = Guid.CreateVersion7(),
             ProjectId = Guid.CreateVersion7(),

@@ -1,8 +1,10 @@
+using Rana.Api.Features.Roles;
 using Rana.Api.Json;
 using Rana.Core.Entities;
 
 namespace Rana.Api.Features.Admin;
 
+/// <summary>RoleIds는 배정할 시스템 역할이다. 생략하면 기본 역할, 빈 목록이면 아무것도 배정하지 않는다.</summary>
 public sealed record CreateUserRequest(
     string Username,
     string? Password = null,
@@ -10,7 +12,8 @@ public sealed record CreateUserRequest(
     string? Email = null,
     string? Locale = null,
     string? TimeZone = null,
-    bool IsAdmin = false);
+    bool IsAdmin = false,
+    Guid[]? RoleIds = null);
 
 /// <summary>
 /// 관리자의 사용자 수정. 보낸 필드만 바꾸고, null은 지운다 (JSON Merge Patch). 아이디는 바꿀 수 없다.
@@ -27,7 +30,7 @@ public sealed record UpdateUserRequest
 
 /// <summary>
 /// 관리자가 보는 사용자. 비밀번호 해시, securityStamp, 실패 횟수 같은 내부 값은 싣지 않는다.
-/// LockedUntil은 지금 잠겨 있을 때만 잠금이 끝나는 시각이다.
+/// LockedUntil은 지금 잠겨 있을 때만 잠금이 끝나는 시각이다. Roles는 배정된 시스템 역할이다 (삭제된 사용자도 복구하면 돌아올 배정을 보인다).
 /// </summary>
 public sealed record AdminUserResponse(
     Guid Id,
@@ -37,12 +40,13 @@ public sealed record AdminUserResponse(
     string? Locale,
     string? TimeZone,
     bool IsAdmin,
+    IReadOnlyList<RoleSummary> Roles,
     bool MustChangePassword,
     DateTime? LockedUntil,
     DateTime CreatedAt,
     DateTime? DeletedAt)
 {
-    public static AdminUserResponse From(User user, DateTime now) => new(
+    public static AdminUserResponse From(User user, IReadOnlyList<RoleSummary> roles, DateTime now) => new(
         user.Id,
         user.Username,
         user.Name,
@@ -50,6 +54,7 @@ public sealed record AdminUserResponse(
         user.Locale,
         user.TimeZone,
         user.IsAdmin,
+        roles,
         user.MustChangePassword,
         user.LockoutEnd > now ? user.LockoutEnd : null,
         user.CreatedAt,

@@ -12,6 +12,25 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
+                name: "system_roles",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "TEXT", nullable: false),
+                    name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    normalized_name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    description = table.Column<string>(type: "TEXT", maxLength: 1024, nullable: true),
+                    actions = table.Column<string>(type: "TEXT", nullable: false),
+                    is_default = table.Column<bool>(type: "INTEGER", nullable: false),
+                    version = table.Column<int>(type: "INTEGER", nullable: false),
+                    created_at = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    updated_at = table.Column<DateTime>(type: "TEXT", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_system_roles", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "users",
                 columns: table => new
                 {
@@ -157,6 +176,30 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "user_roles",
+                columns: table => new
+                {
+                    user_id = table.Column<Guid>(type: "TEXT", nullable: false),
+                    role_id = table.Column<Guid>(type: "TEXT", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_user_roles", x => new { x.user_id, x.role_id });
+                    table.ForeignKey(
+                        name: "fk_user_roles_system_roles_role_id",
+                        column: x => x.role_id,
+                        principalTable: "system_roles",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "fk_user_roles_users_user_id",
+                        column: x => x.user_id,
+                        principalTable: "users",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "project_members",
                 columns: table => new
                 {
@@ -183,24 +226,25 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "roles",
+                name: "project_roles",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "TEXT", nullable: false),
-                    scope = table.Column<string>(type: "TEXT", maxLength: 16, nullable: false),
-                    project_id = table.Column<Guid>(type: "TEXT", nullable: true),
-                    name = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
+                    project_id = table.Column<Guid>(type: "TEXT", nullable: false),
+                    name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    normalized_name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
                     description = table.Column<string>(type: "TEXT", maxLength: 1024, nullable: true),
                     actions = table.Column<string>(type: "TEXT", nullable: false),
+                    version = table.Column<int>(type: "INTEGER", nullable: false),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: false),
                     updated_at = table.Column<DateTime>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_roles", x => x.id);
-                    table.CheckConstraint("ck_roles_scope_project", "(scope = 'system' AND project_id IS NULL) OR (scope = 'project' AND project_id IS NOT NULL)");
+                    table.PrimaryKey("pk_project_roles", x => x.id);
+                    table.UniqueConstraint("ak_project_roles_project_id_id", x => new { x.project_id, x.id });
                     table.ForeignKey(
-                        name: "fk_roles_projects_project_id",
+                        name: "fk_project_roles_projects_project_id",
                         column: x => x.project_id,
                         principalTable: "projects",
                         principalColumn: "id",
@@ -303,34 +347,10 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         principalColumns: new[] { "project_id", "user_id" },
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "fk_project_member_roles_roles_role_id",
-                        column: x => x.role_id,
-                        principalTable: "roles",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "user_roles",
-                columns: table => new
-                {
-                    user_id = table.Column<Guid>(type: "TEXT", nullable: false),
-                    role_id = table.Column<Guid>(type: "TEXT", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_user_roles", x => new { x.user_id, x.role_id });
-                    table.ForeignKey(
-                        name: "fk_user_roles_roles_role_id",
-                        column: x => x.role_id,
-                        principalTable: "roles",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "fk_user_roles_users_user_id",
-                        column: x => x.user_id,
-                        principalTable: "users",
-                        principalColumn: "id",
+                        name: "fk_project_member_roles_project_roles_project_id_role_id",
+                        columns: x => new { x.project_id, x.role_id },
+                        principalTable: "project_roles",
+                        principalColumns: new[] { "project_id", "id" },
                         onDelete: ReferentialAction.Cascade);
                 });
 
@@ -516,14 +536,20 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 column: "user_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_project_member_roles_role_id",
+                name: "ix_project_member_roles_project_id_role_id",
                 table: "project_member_roles",
-                column: "role_id");
+                columns: new[] { "project_id", "role_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_project_members_user_id",
                 table: "project_members",
                 column: "user_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_project_roles_project_id_normalized_name",
+                table: "project_roles",
+                columns: new[] { "project_id", "normalized_name" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_projects_key",
@@ -553,23 +579,22 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 column: "user_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_roles_name",
-                table: "roles",
-                column: "name",
-                unique: true,
-                filter: "project_id IS NULL");
-
-            migrationBuilder.CreateIndex(
-                name: "ix_roles_project_id_name",
-                table: "roles",
-                columns: new[] { "project_id", "name" },
-                unique: true,
-                filter: "project_id IS NOT NULL");
-
-            migrationBuilder.CreateIndex(
                 name: "ix_sessions_user_id_revoked_at",
                 table: "sessions",
                 columns: new[] { "user_id", "revoked_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_system_roles_is_default",
+                table: "system_roles",
+                column: "is_default",
+                unique: true,
+                filter: "is_default");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_system_roles_normalized_name",
+                table: "system_roles",
+                column: "normalized_name",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_tags_project_id_normalized_name",
@@ -700,6 +725,9 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 name: "project_members");
 
             migrationBuilder.DropTable(
+                name: "project_roles");
+
+            migrationBuilder.DropTable(
                 name: "sessions");
 
             migrationBuilder.DropTable(
@@ -709,7 +737,7 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 name: "tasks");
 
             migrationBuilder.DropTable(
-                name: "roles");
+                name: "system_roles");
 
             migrationBuilder.DropTable(
                 name: "task_statuses");

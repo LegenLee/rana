@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Rana.Api.Localization;
+using Rana.Core.Permissions;
 
 namespace Rana.Api.Auth;
 
@@ -54,9 +55,37 @@ public sealed class CsrfProtectedMetadata;
 /// <summary>PasswordChangeRequiredFilter가 붙은 엔드포인트의 표시 (CsrfProtectedMetadata와 같은 까닭).</summary>
 public sealed class PasswordChangeRequiredMetadata;
 
+/// <summary>RequireAction이 붙은 엔드포인트의 표시. 어느 동작을 요구하는지 담는다.</summary>
+public sealed class RequiredActionMetadata(SystemAction action)
+{
+    public SystemAction Action { get; } = action;
+}
+
 /// <summary>필터와 그 표시를 함께 붙인다. 엔드포인트에는 AddEndpointFilter 대신 이것을 쓴다.</summary>
 public static class RanaEndpointConventions
 {
+    /// <summary>
+    /// 시스템 동작을 요구한다. 가지지 않았으면 403 permission_denied이고 params에는 action 하나만 있다.
+    /// RequirePasswordChanged 뒤에 붙인다 (비밀번호를 바꿔야 하는 사람에게는 그 안내가 먼저 가게).
+    /// 프로젝트 동작은 경로만으로는 프로젝트를 알 수 없으므로 서비스에서 PermissionService.JudgeProjectAsync로 판단한다.
+    /// </summary>
+    public static TBuilder RequireAction<TBuilder>(this TBuilder builder, SystemAction action) where TBuilder : IEndpointConventionBuilder
+    {
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var services = context.HttpContext.RequestServices;
+            if (await services.GetRequiredService<PermissionService>().CanAsync(action, context.HttpContext.RequestAborted))
+            {
+                return await next(context);
+            }
+
+            var denied = ServiceError.Forbidden("permission_denied", new Dictionary<string, object> { ["action"] = action.Key });
+            return ApiProblems.From(denied, services.GetRequiredService<Localizer>());
+        });
+        builder.WithMetadata(new RequiredActionMetadata(action));
+        return builder;
+    }
+
     public static TBuilder RequireCsrf<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
     {
         builder.AddEndpointFilter<TBuilder, CsrfFilter>();

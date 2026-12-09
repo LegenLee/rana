@@ -94,7 +94,7 @@ public sealed class SessionService(RanaDbContext db, AuditWriter audit, TimeProv
             return false;
         }
 
-        await audit.WriteAsync(new AuditEntry(AuditEvents.SessionRevoke, AuditTargets.Session, sessionId), cancellationToken);
+        await audit.WriteAsync(new AuditEntry(AuditEvents.SessionRevoked, AuditTargets.Session, sessionId), cancellationToken);
         await transaction.CommitAsync(CancellationToken.None);
         return true;
     }

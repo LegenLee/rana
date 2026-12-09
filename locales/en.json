@@ -53,29 +53,64 @@
     "confirm": "Sign out",
     "cancel": "Cancel"
   },
+  "roles": {
+    "defaultName": "Member"
+  },
+  "actions": {
+    "project": {
+      "create": "Create projects",
+      "update": "Edit project name and description"
+    },
+    "chat": {
+      "create_group": "Create group chats"
+    },
+    "status": {
+      "manage": "Manage task statuses"
+    },
+    "task": {
+      "create": "Create tasks",
+      "update": "Edit tasks",
+      "change_status": "Move tasks between statuses",
+      "delete": "Delete tasks"
+    },
+    "comment": {
+      "create": "Comment on tasks"
+    },
+    "tag": {
+      "create": "Create tags"
+    }
+  },
   "audit": {
     "user": {
-      "create": "User created",
-      "update": "User details changed",
-      "promote": "Administrator rights granted",
-      "demote": "Administrator rights removed",
-      "delete": "User deleted",
-      "restore": "User restored",
-      "otp_issue": "One-time password issued",
-      "unlock": "Sign-in lock lifted",
-      "password_change": "Password changed"
+      "created": "User created",
+      "updated": "User details changed",
+      "promoted": "Administrator rights granted",
+      "demoted": "Administrator rights removed",
+      "deleted": "User deleted",
+      "restored": "User restored",
+      "otp_issued": "One-time password issued",
+      "unlocked": "Sign-in lock lifted",
+      "password_changed": "Password changed"
     },
     "auth": {
       "login_succeeded": "Signed in",
       "login_failed": "Sign-in failed",
-      "login_while_locked": "Sign-in attempt on a locked account",
-      "login_unknown_user": "Sign-in attempt with an unknown username",
-      "lockout": "Sign-in locked",
+      "login_failed_while_locked": "Sign-in attempted on a locked account",
+      "login_failed_unknown_user": "Sign-in attempted with an unknown username",
+      "locked_out": "Sign-in locked",
       "password_change_failed": "Password change failed (wrong current password)",
-      "refresh_reuse": "Refresh token reuse suspected (all sessions ended)"
+      "refresh_token_reused": "Refresh token reuse suspected (all sessions ended)"
     },
     "session": {
-      "revoke": "Another device signed out"
+      "revoked": "Another device signed out"
+    },
+    "role": {
+      "created": "Role created",
+      "updated": "Role changed",
+      "deleted": "Role deleted",
+      "made_default": "Default role set",
+      "assigned": "Role assigned",
+      "unassigned": "Role unassigned"
     },
     "audit": {
       "purged": "Audit records past retention removed"
@@ -117,7 +152,19 @@
     "last_admin": "The last administrator can't be demoted or deleted. Appoint another administrator first.",
     "cannot_delete_self": "You can't delete your own account. Ask another administrator.",
     "user_not_deleted": "This user is not deleted.",
-    "too_many_requests": "Too many requests. Try again shortly."
+    "too_many_requests": "Too many requests. Try again shortly.",
+    "permission_denied": "You don't have permission to do this. Ask an administrator for a role if you need it.",
+    "role_not_found": "Role not found.",
+    "role_unknown": "The request includes a role that does not exist.",
+    "role_name_empty": "Enter a role name.",
+    "role_name_too_long": "The role name must be at most {max} characters.",
+    "role_name_taken": "This role name is already taken.",
+    "role_description_too_long": "The role description must be at most {max} characters.",
+    "action_unknown": "Unknown action: {action}",
+    "action_wrong_scope": "This action can't be put in this role: {action}",
+    "role_changed": "The role was changed elsewhere. Reload it and try again.",
+    "role_is_default": "The default role can't be deleted. Make another role the default first.",
+    "role_default_not_editable": "Whether a role is the default can't be changed by editing it. Use set as default instead."
   },
   "server": {
     "createAdmin": {

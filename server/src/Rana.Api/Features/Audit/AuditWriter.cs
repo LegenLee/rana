@@ -40,7 +40,13 @@ public sealed record AuditEntry(
 public sealed class AuditWriter(RanaDbContext db, IHttpContextAccessor httpContextAccessor, CurrentUser currentUser, TimeProvider time)
 {
     public const int UserAgentMaxLength = 512;
-    public const int DetailsMaxLength = 8192;
+
+    // 2026-12-09 역할 설명의 전과 후를 함께 남기도록 상한을 8192에서 16384로 올림.
+    /// <summary>
+    /// details JSON의 최대 길이. 기본 인코더는 한글과 이모지를 UTF-16 단위마다 6자(\uXXXX)로 적으므로, 길이가 묶인 필드의 전과 후를 담는
+    /// 가장 큰 기록(설명 1024자의 전과 후가 든 role.updated, 약 13K자)도 들어가게 잡는다.
+    /// </summary>
+    public const int DetailsMaxLength = 16384;
 
     private static readonly JsonSerializerOptions DetailsJson = new(JsonSerializerDefaults.Web);
 

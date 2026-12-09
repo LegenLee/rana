@@ -53,32 +53,67 @@
     "confirm": "로그아웃시키기",
     "cancel": "취소"
   },
+  "roles": {
+    "defaultName": "구성원"
+  },
+  "actions": {
+    "project": {
+      "create": "프로젝트 만들기",
+      "update": "프로젝트 이름과 설명 고치기"
+    },
+    "chat": {
+      "create_group": "단체 채팅 만들기"
+    },
+    "status": {
+      "manage": "작업 상태 관리하기"
+    },
+    "task": {
+      "create": "작업 만들기",
+      "update": "작업 고치기",
+      "change_status": "작업 상태 옮기기",
+      "delete": "작업 삭제하기"
+    },
+    "comment": {
+      "create": "댓글 달기"
+    },
+    "tag": {
+      "create": "태그 만들기"
+    }
+  },
   "audit": {
     "user": {
-      "create": "사용자 만들기",
-      "update": "사용자 정보 바꾸기",
-      "promote": "관리자 권한 주기",
-      "demote": "관리자 권한 빼기",
-      "delete": "사용자 삭제",
-      "restore": "사용자 복구",
-      "otp_issue": "일회용 비밀번호 발급",
-      "unlock": "로그인 잠금 해제",
-      "password_change": "비밀번호 변경"
+      "created": "사용자를 만듦",
+      "updated": "사용자 정보를 바꿈",
+      "promoted": "관리자 권한을 줌",
+      "demoted": "관리자 권한을 뺌",
+      "deleted": "사용자를 삭제함",
+      "restored": "사용자를 복구함",
+      "otp_issued": "일회용 비밀번호를 발급함",
+      "unlocked": "로그인 잠금을 풂",
+      "password_changed": "비밀번호를 바꿈"
     },
     "auth": {
-      "login_succeeded": "로그인",
-      "login_failed": "로그인 실패",
-      "login_while_locked": "잠긴 계정에 로그인 시도",
-      "login_unknown_user": "없는 아이디로 로그인 시도",
-      "lockout": "로그인 잠김",
-      "password_change_failed": "비밀번호 변경 실패 (현재 비밀번호 틀림)",
-      "refresh_reuse": "갱신 토큰 도난 의심 (모든 세션 종료)"
+      "login_succeeded": "로그인함",
+      "login_failed": "로그인에 실패함",
+      "login_failed_while_locked": "잠긴 계정에 로그인을 시도함",
+      "login_failed_unknown_user": "없는 아이디로 로그인을 시도함",
+      "locked_out": "로그인이 잠김",
+      "password_change_failed": "비밀번호를 바꾸지 못함 (현재 비밀번호가 틀림)",
+      "refresh_token_reused": "갱신 토큰 도난이 의심되어 모든 세션을 끊음"
     },
     "session": {
-      "revoke": "다른 기기 로그아웃"
+      "revoked": "다른 기기를 로그아웃시킴"
+    },
+    "role": {
+      "created": "역할을 만듦",
+      "updated": "역할을 고침",
+      "deleted": "역할을 삭제함",
+      "made_default": "기본 역할로 지정함",
+      "assigned": "역할을 배정함",
+      "unassigned": "역할 배정을 해제함"
     },
     "audit": {
-      "purged": "보관 기간이 지난 감사 기록 정리"
+      "purged": "보관 기간이 지난 감사 기록을 정리함"
     }
   },
   "errors": {
@@ -117,7 +152,19 @@
     "last_admin": "마지막 관리자는 강등하거나 삭제할 수 없습니다. 다른 관리자를 먼저 임명하세요.",
     "cannot_delete_self": "자기 계정은 삭제할 수 없습니다. 다른 관리자에게 맡기세요.",
     "user_not_deleted": "삭제되지 않은 사용자입니다.",
-    "too_many_requests": "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요."
+    "too_many_requests": "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요.",
+    "permission_denied": "이 작업을 할 권한이 없습니다. 필요하면 관리자에게 역할을 요청하세요.",
+    "role_not_found": "역할을 찾을 수 없습니다.",
+    "role_unknown": "없는 역할이 들어 있습니다.",
+    "role_name_empty": "역할 이름을 입력하세요.",
+    "role_name_too_long": "역할 이름은 {max}자 이하여야 합니다.",
+    "role_name_taken": "이미 쓰이고 있는 역할 이름입니다.",
+    "role_description_too_long": "역할 설명은 {max}자 이하여야 합니다.",
+    "action_unknown": "없는 동작입니다: {action}",
+    "action_wrong_scope": "이 역할에 넣을 수 없는 동작입니다: {action}",
+    "role_changed": "다른 곳에서 역할이 바뀌었습니다. 새로 불러온 뒤 다시 시도하세요.",
+    "role_is_default": "기본 역할은 삭제할 수 없습니다. 다른 역할을 먼저 기본으로 지정하세요.",
+    "role_default_not_editable": "기본 역할 여부는 역할 고치기로 바꿀 수 없습니다. 기본으로 지정하기를 쓰세요."
   },
   "server": {
     "createAdmin": {
