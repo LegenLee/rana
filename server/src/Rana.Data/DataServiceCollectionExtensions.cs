@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +13,12 @@ public static class DataServiceCollectionExtensions
         var provider = configuration["Database:Provider"] ?? "sqlite";
         var connectionString = configuration.GetConnectionString("Rana") ?? "Data Source=rana.db";
 
-        services.AddDbContext<RanaDbContext>(options => ConfigureProvider(options, provider, connectionString));
+        services.AddDbContext<RanaDbContext>((serviceProvider, options) =>
+        {
+            ConfigureProvider(options, provider, connectionString);
+            // 운영에서는 등록된 것이 없다. 테스트가 저장 실패나 요청 취소를 흉내 낼 때 등록한다.
+            options.AddInterceptors(serviceProvider.GetServices<IInterceptor>());
+        });
         return services;
     }
 

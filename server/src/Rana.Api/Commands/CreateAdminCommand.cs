@@ -1,5 +1,7 @@
 using Rana.Api.Features.Admin;
+using Rana.Api.Features.Audit;
 using Rana.Api.Localization;
+using Rana.Core.Entities;
 
 namespace Rana.Api.Commands;
 
@@ -34,6 +36,8 @@ public static class CreateAdminCommand
     {
         await using var scope = services.CreateAsyncScope();
         var service = scope.ServiceProvider.GetRequiredService<UserAdminService>();
+        // 감사 기록에는 서버 명령이 한 일로 남긴다.
+        scope.ServiceProvider.GetRequiredService<AuditWriter>().RunAs(AuditActor.ServerCommand, AuditVia.Cli);
         var catalog = scope.ServiceProvider.GetRequiredService<MessageCatalog>();
         var locale = catalog.DefaultLocale;
 

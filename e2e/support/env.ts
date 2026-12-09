@@ -7,8 +7,9 @@ export const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 /** E2E용 서버의 DB와 데이터 폴더. 실행할 때마다 비운다 (playwright.config.ts). */
 export const runDirectory = path.join(repoRoot, 'e2e', '.run');
 
-// 개발 중에 띄워 둔 서버(5080)와 웹(5173)과 겹치지 않는 포트
+/** 개발 중에 띄워 둔 서버(5080)와 겹치지 않는 포트 */
 export const apiPort = 5180;
+/** 개발 중에 띄워 둔 웹(5173)과 겹치지 않는 포트 */
 export const webPort = 5273;
 
 /** API 서버와 create-admin 명령이 함께 쓰는 설정. 둘이 같은 DB를 본다. */

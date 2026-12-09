@@ -37,9 +37,11 @@ public static partial class Username
         "everyone", "all", "here", "channel",
     ]);
 
-    // 문자 하나로 시작하고, 그 뒤로 "기호 하나(없어도 됨) + 문자나 숫자"가 되풀이된다.
-    // 그래서 기호로 끝나거나 기호가 연달아 올 수 없다.
-    // [A-Za-z0-9]는 대소문자 무시 옵션 없이 쓰면 ASCII만 받는다. '$'는 끝의 줄바꿈 앞에서도 맞으므로 '\z'를 쓴다.
+    /// <summary>
+    /// 문자 하나로 시작하고, 그 뒤로 "기호 하나(없어도 됨) + 문자나 숫자"가 되풀이된다.
+    /// 그래서 기호로 끝나거나 기호가 연달아 올 수 없다.
+    /// [A-Za-z0-9]는 대소문자 무시 옵션 없이 쓰면 ASCII만 받는다. '$'는 끝의 줄바꿈 앞에서도 맞으므로 '\z'를 쓴다.
+    /// </summary>
     [GeneratedRegex(@"^[A-Za-z](?:[._-]?[A-Za-z0-9])*\z", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 

@@ -7,7 +7,7 @@ import { useSession } from './session';
 const { t } = useI18n();
 const session = useSession();
 
-// 1단계 웹 탭. 채팅과 대시보드는 2, 3단계에서 더한다.
+/** 1단계 웹 탭. 채팅과 대시보드는 2, 3단계에서 더한다. */
 const tabs = [
   { to: '/tasks', label: 'nav.tasks' },
   { to: '/settings', label: 'nav.settings' },

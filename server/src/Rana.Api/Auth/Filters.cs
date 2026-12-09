@@ -47,3 +47,27 @@ public sealed class PasswordChangeRequiredFilter(CurrentUser currentUser, Locali
         return await next(context);
     }
 }
+
+/// <summary>CsrfFilter가 붙은 엔드포인트의 표시. 필터는 메타데이터에 드러나지 않아, 엔드포인트 목록 테스트가 이것으로 확인한다.</summary>
+public sealed class CsrfProtectedMetadata;
+
+/// <summary>PasswordChangeRequiredFilter가 붙은 엔드포인트의 표시 (CsrfProtectedMetadata와 같은 까닭).</summary>
+public sealed class PasswordChangeRequiredMetadata;
+
+/// <summary>필터와 그 표시를 함께 붙인다. 엔드포인트에는 AddEndpointFilter 대신 이것을 쓴다.</summary>
+public static class RanaEndpointConventions
+{
+    public static TBuilder RequireCsrf<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        builder.AddEndpointFilter<TBuilder, CsrfFilter>();
+        builder.WithMetadata(new CsrfProtectedMetadata());
+        return builder;
+    }
+
+    public static TBuilder RequirePasswordChanged<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        builder.AddEndpointFilter<TBuilder, PasswordChangeRequiredFilter>();
+        builder.WithMetadata(new PasswordChangeRequiredMetadata());
+        return builder;
+    }
+}

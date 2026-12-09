@@ -53,6 +53,34 @@
     "confirm": "로그아웃시키기",
     "cancel": "취소"
   },
+  "audit": {
+    "user": {
+      "create": "사용자 만들기",
+      "update": "사용자 정보 바꾸기",
+      "promote": "관리자 권한 주기",
+      "demote": "관리자 권한 빼기",
+      "delete": "사용자 삭제",
+      "restore": "사용자 복구",
+      "otp_issue": "일회용 비밀번호 발급",
+      "unlock": "로그인 잠금 해제",
+      "password_change": "비밀번호 변경"
+    },
+    "auth": {
+      "login_succeeded": "로그인",
+      "login_failed": "로그인 실패",
+      "login_while_locked": "잠긴 계정에 로그인 시도",
+      "login_unknown_user": "없는 아이디로 로그인 시도",
+      "lockout": "로그인 잠김",
+      "password_change_failed": "비밀번호 변경 실패 (현재 비밀번호 틀림)",
+      "refresh_reuse": "갱신 토큰 도난 의심 (모든 세션 종료)"
+    },
+    "session": {
+      "revoke": "다른 기기 로그아웃"
+    },
+    "audit": {
+      "purged": "보관 기간이 지난 감사 기록 정리"
+    }
+  },
   "errors": {
     "invalid_credentials": "아이디 또는 비밀번호가 맞지 않습니다. 여러 번 실패했다면 잠시 뒤에 다시 시도하세요.",
     "account_locked": "로그인을 여러 번 실패해 잠시 잠겼습니다. 나중에 다시 시도하세요.",
@@ -88,7 +116,8 @@
     "unknown": "알 수 없는 오류가 났습니다. 잠시 뒤에 다시 시도하세요.",
     "last_admin": "마지막 관리자는 강등하거나 삭제할 수 없습니다. 다른 관리자를 먼저 임명하세요.",
     "cannot_delete_self": "자기 계정은 삭제할 수 없습니다. 다른 관리자에게 맡기세요.",
-    "user_not_deleted": "삭제되지 않은 사용자입니다."
+    "user_not_deleted": "삭제되지 않은 사용자입니다.",
+    "too_many_requests": "요청이 너무 많습니다. 잠시 뒤에 다시 시도하세요."
   },
   "server": {
     "createAdmin": {

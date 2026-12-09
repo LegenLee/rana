@@ -1,5 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Rana.Api.Auth;
+using Rana.Api.Features.Audit;
 using Rana.Api.Features.Auth;
 using Rana.Api.Features.Profiles;
 using Rana.Api.Features.Sessions;
@@ -45,6 +47,8 @@ public sealed class UserAdminService(
     RanaDbContext db,
     SessionService sessions,
     ProfileService profiles,
+    AuditWriter audit,
+    PasswordHashGate hashGate,
     TimeProvider time,
     IConfiguration configuration)
 {
@@ -72,12 +76,17 @@ public sealed class UserAdminService(
         }
 
         var oneTimePassword = command.Password is null ? OneTimePassword.Generate() : null;
+        if (await HashAsync(command.Password ?? oneTimePassword!, cancellationToken) is not { } passwordHash)
+        {
+            return AuthService.TooBusy;
+        }
+
         var requireChange = configuration.GetValue("Rana:Auth:RequirePasswordChangeOnFirstLogin", false);
         var user = new User
         {
             Username = command.Username,
             NormalizedUsername = normalizedUsername,
-            PasswordHash = PasswordHasher.Hash(command.Password ?? oneTimePassword!),
+            PasswordHash = passwordHash,
             PasswordExpiresAt = oneTimePassword is null ? null : time.GetUtcNow().UtcDateTime + OneTimePassword.Lifetime,
             MustChangePassword = oneTimePassword is not null || requireChange,
             IsAdmin = command.IsAdmin,
@@ -90,6 +99,23 @@ public sealed class UserAdminService(
         }
 
         db.Users.Add(user);
+        var created = ProfileSnapshot.Of(user);
+        audit.Add(new AuditEntry(AuditEvents.UserCreate, AuditTargets.User, user.Id, new
+        {
+            username = user.Username,
+            created.Name,
+            created.Email,
+            created.Locale,
+            created.TimeZone,
+            isAdmin = user.IsAdmin,
+            oneTimePassword = oneTimePassword is not null,
+        }));
+        // 관리자 권한은 어느 경로로 생기든 user.promote로 남긴다 (승격만 보고 걸러도 빠지지 않게).
+        if (user.IsAdmin)
+        {
+            audit.Add(new AuditEntry(AuditEvents.UserPromote, AuditTargets.User, user.Id, new { cause = "created" }));
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -97,6 +123,7 @@ public sealed class UserAdminService(
         catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
         {
             // 위에서 확인한 뒤 같은 아이디나 이메일이 먼저 저장된 경우 (유니크 인덱스). 다른 저장 실패는 그대로 올려 보낸다.
+            db.ChangeTracker.Clear();
             return ServiceError.Conflict("username_or_email_taken");
         }
 
@@ -148,9 +175,21 @@ public sealed class UserAdminService(
                 return ServiceError.NotFound("user_not_found");
             }
 
+            var before = ProfileSnapshot.Of(user);
             if (await profiles.ApplyAsync(user, command.Profile, cancellationToken) is { } problem)
             {
                 return problem;
+            }
+
+            // 바뀐 것만 남긴다. 같은 값을 다시 보낸 수정은 기록하지 않는다.
+            if (ProfileSnapshot.Changes(before, ProfileSnapshot.Of(user)) is { Count: > 0 } changed)
+            {
+                audit.Add(new AuditEntry(AuditEvents.UserUpdate, AuditTargets.User, user.Id, new { changes = changed }));
+            }
+
+            if (command.IsAdmin is { HasValue: true, Value: var wantsAdmin } && wantsAdmin != user.IsAdmin)
+            {
+                audit.Add(new AuditEntry(wantsAdmin ? AuditEvents.UserPromote : AuditEvents.UserDemote, AuditTargets.User, user.Id, new { cause = wantsAdmin ? "promoted" : "demoted" }));
             }
 
             if (command.IsAdmin is { HasValue: true, Value: false } && user.IsAdmin)
@@ -215,7 +254,16 @@ public sealed class UserAdminService(
                 return ServiceError.Conflict("last_admin");
             }
 
-            await sessions.RevokeAllAsync(userId, except: null, cancellationToken);
+            var ended = await sessions.RevokeAllAsync(userId, except: null, cancellationToken);
+            // 2026-12-08 삭제할 때 비운 이메일도 기록에는 보관 기간 동안 남김.
+            audit.Add(new AuditEntry(AuditEvents.UserDelete, AuditTargets.User, userId, new { username = user.Username, email = user.Email, endedSessions = ended }));
+            // 관리자 접근을 잃는 것도 user.demote로 남긴다 (복구할 때의 user.promote와 짝).
+            if (user.IsAdmin)
+            {
+                audit.Add(new AuditEntry(AuditEvents.UserDemote, AuditTargets.User, userId, new { cause = "deleted" }));
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
             return user;
         }, cancellationToken);
     }
@@ -237,10 +285,21 @@ public sealed class UserAdminService(
             return ServiceError.Conflict("user_not_deleted");
         }
 
+        if (await NewOneTimePasswordAsync(cancellationToken) is not { } issued)
+        {
+            return AuthService.TooBusy;
+        }
+
         user.DeletedAt = null;
-        var (oneTimePassword, expiresAt) = ResetToOneTimePassword(user);
+        var expiresAt = ApplyOneTimePassword(user, issued.Hash);
+        audit.Add(new AuditEntry(AuditEvents.UserRestore, AuditTargets.User, user.Id, new { username = user.Username }));
+        if (user.IsAdmin)
+        {
+            audit.Add(new AuditEntry(AuditEvents.UserPromote, AuditTargets.User, user.Id, new { cause = "restored" }));
+        }
+
         await db.SaveChangesAsync(cancellationToken);
-        return new IssuedOneTimePassword(user, oneTimePassword, expiresAt);
+        return new IssuedOneTimePassword(user, issued.Password, expiresAt);
     }
 
     /// <summary>
@@ -254,10 +313,19 @@ public sealed class UserAdminService(
             return ServiceError.NotFound("user_not_found");
         }
 
-        var (oneTimePassword, expiresAt) = ResetToOneTimePassword(user);
+        if (await NewOneTimePasswordAsync(cancellationToken) is not { } issued)
+        {
+            return AuthService.TooBusy;
+        }
+
+        // 비밀번호 저장, 세션 폐기, 감사 기록은 한 트랜잭션이다.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var ended = await sessions.RevokeAllAsync(user.Id, except: null, cancellationToken);
+        var expiresAt = ApplyOneTimePassword(user, issued.Hash);
+        audit.Add(new AuditEntry(AuditEvents.UserOneTimePasswordIssue, AuditTargets.User, user.Id, new { endedSessions = ended }));
         await db.SaveChangesAsync(cancellationToken);
-        await sessions.RevokeAllAsync(user.Id, except: null, cancellationToken);
-        return new IssuedOneTimePassword(user, oneTimePassword, expiresAt);
+        await transaction.CommitAsync(cancellationToken);
+        return new IssuedOneTimePassword(user, issued.Password, expiresAt);
     }
 
     /// <summary>로그인 잠금만 푼다. 비밀번호와 세션은 그대로다.</summary>
@@ -269,6 +337,18 @@ public sealed class UserAdminService(
             return ServiceError.NotFound("user_not_found");
         }
 
+        // 잠겨 있지도, 실패가 쌓여 있지도 않으면 바뀌는 것이 없으니 기록하지 않는다.
+        var now = time.GetUtcNow().UtcDateTime;
+        if (user is { FailedLoginCount: 0 } && !(user.LockoutEnd > now))
+        {
+            return null;
+        }
+
+        audit.Add(new AuditEntry(AuditEvents.UserUnlock, AuditTargets.User, user.Id, new
+        {
+            lockedUntil = user.LockoutEnd > now ? user.LockoutEnd : null,
+            failedAttempts = user.FailedLoginCount,
+        }));
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
         await db.SaveChangesAsync(cancellationToken);
@@ -278,17 +358,30 @@ public sealed class UserAdminService(
     private Task<User?> FindLivingAsync(Guid userId, CancellationToken cancellationToken) =>
         db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.Type == UserType.Human, cancellationToken);
 
-    private (string OneTimePassword, DateTime ExpiresAt) ResetToOneTimePassword(User user)
+    /// <summary>해시 자리를 얻어 해시한다. 기다리는 요청이 너무 많으면 null (429).</summary>
+    private async Task<string?> HashAsync(string password, CancellationToken cancellationToken)
     {
-        var oneTimePassword = OneTimePassword.Generate();
+        using var slot = await hashGate.EnterAsync(cancellationToken);
+        return slot is null ? null : PasswordHasher.Hash(password);
+    }
+
+    private async Task<(string Password, string Hash)?> NewOneTimePasswordAsync(CancellationToken cancellationToken)
+    {
+        var password = OneTimePassword.Generate();
+        return await HashAsync(password, cancellationToken) is { } hash ? (password, hash) : null;
+    }
+
+    /// <summary>일회용 비밀번호로 바꾸고, 다른 세션을 끊으려고 stamp를 갈고, 잠금을 푼다. 만료 시각을 돌려준다.</summary>
+    private DateTime ApplyOneTimePassword(User user, string hash)
+    {
         var expiresAt = time.GetUtcNow().UtcDateTime + OneTimePassword.Lifetime;
-        user.PasswordHash = PasswordHasher.Hash(oneTimePassword);
+        user.PasswordHash = hash;
         user.PasswordExpiresAt = expiresAt;
         user.MustChangePassword = true;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
-        return (oneTimePassword, expiresAt);
+        return expiresAt;
     }
 
     /// <summary>

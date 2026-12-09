@@ -5,6 +5,7 @@ using Rana.Api;
 using Rana.Api.Auth;
 using Rana.Api.Commands;
 using Rana.Api.Features.Admin;
+using Rana.Api.Features.Audit;
 using Rana.Api.Features.Auth;
 using Rana.Api.Features.Profiles;
 using Rana.Api.Features.Sessions;
@@ -33,12 +34,16 @@ builder.Services.AddRanaData(builder.Configuration);
 builder.Services.AddRanaAuth(builder.Configuration, builder.Environment);
 builder.Services.AddRanaLocalization(builder.Configuration);
 
+builder.Services.AddSingleton<PasswordHashGate>();
+builder.Services.AddScoped<AuditWriter>();
+builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserAdminService>();
 builder.Services.AddHostedService<SessionCleanupService>();
+builder.Services.AddHostedService<AuditRetentionService>();
 
 var app = builder.Build();
 app.WarnIfDataDirectoryIsShared();
@@ -83,9 +88,10 @@ v1.MapAuthEndpoints();
 v1.MapMeEndpoints();
 v1.MapSessionEndpoints();
 v1.MapAdminUserEndpoints();
+v1.MapAuditEndpoints();
 
 await app.RunAsync();
 return 0;
 
-// WebApplicationFactory<Program>으로 테스트하려고 공개한다.
+/// <summary>WebApplicationFactory&lt;Program&gt;으로 테스트하려고 공개한다.</summary>
 public partial class Program;

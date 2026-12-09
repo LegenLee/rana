@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Rana.Api.Features.Audit;
 using Rana.Api.Json;
 using Rana.Core.Accounts;
 using Rana.Core.Entities;
@@ -14,10 +15,67 @@ public sealed record ProfileChanges(
     Optional<string?> TimeZone = default);
 
 /// <summary>
+/// 감사 기록에 담는 프로필 값. 허용 목록이다: 이 네 필드 말고는 담지 않는다 (비밀번호 해시나 securityStamp가 섞이지 않게).
+/// </summary>
+public sealed record ProfileSnapshot(string? Name, string? Email, string? Locale, string? TimeZone)
+{
+    public static ProfileSnapshot Of(User user) => new(user.Name, user.Email, user.Locale, user.TimeZone);
+
+    /// <summary>바뀐 필드만 {필드: {before, after}}로 돌려준다. 바뀐 것이 없으면 빈 사전이다.</summary>
+    public static Dictionary<string, object> Changes(ProfileSnapshot before, ProfileSnapshot after)
+    {
+        var changes = new Dictionary<string, object>();
+        Compare("name", before.Name, after.Name);
+        Compare("email", before.Email, after.Email);
+        Compare("locale", before.Locale, after.Locale);
+        Compare("timeZone", before.TimeZone, after.TimeZone);
+        return changes;
+
+        void Compare(string field, string? old, string? @new)
+        {
+            if (!string.Equals(old, @new, StringComparison.Ordinal))
+            {
+                changes[field] = new { before = old, after = @new };
+            }
+        }
+    }
+}
+
+/// <summary>
 /// 이름, 이메일, 언어, 시간대의 규칙. 계정 생성, 관리자의 사용자 수정, 내 프로필 수정이 함께 쓴다. HTTP는 모른다.
 /// </summary>
-public sealed class ProfileService(RanaDbContext db)
+public sealed class ProfileService(RanaDbContext db, AuditWriter audit)
 {
+    /// <summary>
+    /// 내 프로필을 고치고 저장한다. 바뀐 것이 있으면 user.update(행위자와 대상이 같은 사람)를 같은 저장에서 남긴다.
+    /// 저장이 실패하면 추적 중인 변경을 버린다 (같은 요청의 나중 저장에 섞이지 않게).
+    /// </summary>
+    public async Task<ServiceError?> UpdateOwnAsync(User user, ProfileChanges changes, CancellationToken cancellationToken)
+    {
+        var before = ProfileSnapshot.Of(user);
+        if (await ApplyAsync(user, changes, cancellationToken) is { } problem)
+        {
+            return problem;
+        }
+
+        if (ProfileSnapshot.Changes(before, ProfileSnapshot.Of(user)) is { Count: > 0 } changed)
+        {
+            audit.Add(new AuditEntry(AuditEvents.UserUpdate, AuditTargets.User, user.Id, new { changes = changed }));
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+        {
+            // 이메일을 확인한 뒤 다른 사용자가 같은 이메일을 먼저 저장한 경우
+            db.ChangeTracker.Clear();
+            return ServiceError.Conflict("email_taken");
+        }
+    }
+
     /// <summary>
     /// 사용자에게 바꿀 값을 적용한다. 하나라도 규칙에 어긋나면 아무것도 바꾸지 않고 오류를 돌려준다. 저장은 부르는 쪽이 한다.
     /// 이메일은 다른 사용자와 겹치면 안 된다 (자기 이메일의 대소문자만 바꾸는 것은 된다).

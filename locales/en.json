@@ -53,6 +53,34 @@
     "confirm": "Sign out",
     "cancel": "Cancel"
   },
+  "audit": {
+    "user": {
+      "create": "User created",
+      "update": "User details changed",
+      "promote": "Administrator rights granted",
+      "demote": "Administrator rights removed",
+      "delete": "User deleted",
+      "restore": "User restored",
+      "otp_issue": "One-time password issued",
+      "unlock": "Sign-in lock lifted",
+      "password_change": "Password changed"
+    },
+    "auth": {
+      "login_succeeded": "Signed in",
+      "login_failed": "Sign-in failed",
+      "login_while_locked": "Sign-in attempt on a locked account",
+      "login_unknown_user": "Sign-in attempt with an unknown username",
+      "lockout": "Sign-in locked",
+      "password_change_failed": "Password change failed (wrong current password)",
+      "refresh_reuse": "Refresh token reuse suspected (all sessions ended)"
+    },
+    "session": {
+      "revoke": "Another device signed out"
+    },
+    "audit": {
+      "purged": "Audit records past retention removed"
+    }
+  },
   "errors": {
     "invalid_credentials": "The username or password is incorrect. After repeated failures, wait a while before trying again.",
     "account_locked": "Too many failed sign-ins. The account is locked for a while; try again later.",
@@ -88,7 +116,8 @@
     "unknown": "Something went wrong. Try again later.",
     "last_admin": "The last administrator can't be demoted or deleted. Appoint another administrator first.",
     "cannot_delete_self": "You can't delete your own account. Ask another administrator.",
-    "user_not_deleted": "This user is not deleted."
+    "user_not_deleted": "This user is not deleted.",
+    "too_many_requests": "Too many requests. Try again shortly."
   },
   "server": {
     "createAdmin": {

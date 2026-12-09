@@ -24,6 +24,7 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
     public DbSet<TaskTag> TaskTags => Set<TaskTag>();
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
     public DbSet<TaskHistory> TaskHistory => Set<TaskHistory>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -33,6 +34,8 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         configurationBuilder.Properties<TaskStatusCategory>().HaveConversion<SnakeCaseEnumConverter<TaskStatusCategory>>().HaveMaxLength(16);
         configurationBuilder.Properties<ChangeVia>().HaveConversion<SnakeCaseEnumConverter<ChangeVia>>().HaveMaxLength(16);
         configurationBuilder.Properties<ClientKind>().HaveConversion<SnakeCaseEnumConverter<ClientKind>>().HaveMaxLength(16);
+        configurationBuilder.Properties<AuditActorKind>().HaveConversion<SnakeCaseEnumConverter<AuditActorKind>>().HaveMaxLength(16);
+        configurationBuilder.Properties<AuditVia>().HaveConversion<SnakeCaseEnumConverter<AuditVia>>().HaveMaxLength(16);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -58,6 +61,21 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
             b.Property(x => x.UserAgent).HasMaxLength(512);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.UserId, x.RevokedAt });
+        });
+
+        modelBuilder.Entity<AuditLog>(b =>
+        {
+            b.Property(x => x.Event).HasMaxLength(64);
+            b.Property(x => x.TargetType).HasMaxLength(32);
+            b.Property(x => x.IpAddress).HasMaxLength(45);
+            b.Property(x => x.UserAgent).HasMaxLength(512);
+            b.Property(x => x.AggregateKey).HasMaxLength(256);
+            // 사용자는 영구 삭제하지 않지만, 그 규칙이 깨져도 감사 기록이 함께 지워지지 않게 RESTRICT로 둔다.
+            b.HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => x.OccurredAt);
+            b.HasIndex(x => new { x.TargetType, x.TargetId });
+            b.HasIndex(x => x.Event);
+            b.HasIndex(x => x.AggregateKey).IsUnique().HasFilter("aggregate_key IS NOT NULL");
         });
 
         modelBuilder.Entity<RefreshToken>(b =>
@@ -190,7 +208,7 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    // 작성·수정 시각을 채우고, 버전이 있는 엔티티는 수정할 때마다 버전을 올린다.
+    /// <summary>작성·수정 시각을 채우고, 버전이 있는 엔티티는 수정할 때마다 버전을 올린다.</summary>
     private void Stamp()
     {
         var now = DateTime.UtcNow;

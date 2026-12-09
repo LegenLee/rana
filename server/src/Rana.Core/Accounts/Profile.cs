@@ -9,7 +9,7 @@ public static partial class Profile
     public const int LocaleMaxLength = 35;
     public const int TimeZoneMaxLength = 64;
 
-    // BCP 47 언어 태그의 모양만 본다 (예: ko, ko-KR, zh-Hant-TW). 운영체제의 문화권 데이터에 기대지 않는다.
+    /// <summary>BCP 47 언어 태그의 모양만 본다 (예: ko, ko-KR, zh-Hant-TW). 운영체제의 문화권 데이터에 기대지 않는다.</summary>
     [GeneratedRegex(@"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\z", RegexOptions.CultureInvariant)]
     private static partial Regex LocalePattern();
 

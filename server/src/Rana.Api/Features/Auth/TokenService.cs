@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Rana.Api.Auth;
+using Rana.Api.Features.Audit;
 using Rana.Api.Features.Sessions;
 using Rana.Core.Entities;
 using Rana.Core.Security;
@@ -15,25 +16,28 @@ public sealed record TokenPair(string AccessToken, string RefreshToken, int Expi
 /// <summary>
 /// 데스크톱과 앱의 토큰. 액세스 토큰은 15분짜리 JWT, 갱신 토큰은 30일짜리 무작위 값이며 쓸 때마다 새것으로 바꾼다.
 /// </summary>
-public sealed class TokenService(RanaDbContext db, SessionService sessions, JwtSettings jwt, TimeProvider time)
+public sealed class TokenService(RanaDbContext db, SessionService sessions, AuditWriter audit, JwtSettings jwt, TimeProvider time)
 {
     public static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
 
+    // 2026-12-07 정상 재시도로 보는 창을 30초로 정하고, 그 안의 도난은 놓치는 대가를 받아들임.
     /// <summary>
     /// 교체된 지 이 시간 안에 옛 토큰이 다시 오면, 갱신 응답을 잃은 클라이언트의 정상 재시도로 보고 거절만 한다.
-    /// 그보다 늦게 오면 도난으로 본다. 대가로 이 창 안에서는 도난을 알아채지 못한다 (사용자 결정, 2026-12-07).
+    /// 그보다 늦게 오면 도난으로 본다. 대가로 이 창 안에서는 도난을 알아채지 못한다.
     /// </summary>
     public static readonly TimeSpan ReplayGracePeriod = TimeSpan.FromSeconds(30);
 
     private static readonly JsonWebTokenHandler Handler = new();
 
-    /// <summary>로그인한 세션에 갱신 토큰과 액세스 토큰을 발급한다.</summary>
-    public async Task<TokenPair> IssueAsync(User user, UserSession session, CancellationToken cancellationToken)
+    /// <summary>
+    /// 로그인한 세션에 갱신 토큰과 액세스 토큰을 발급한다. 갱신 토큰은 더하기만 하고 저장은 부르는 쪽이 한다
+    /// (세션, 로그인 기록과 같은 SaveChanges에서 저장해, 토큰 저장이 실패했을 때 쓸 수 없는 세션이 남지 않게).
+    /// </summary>
+    public TokenPair Add(User user, UserSession session)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var (stored, refreshToken) = NewRefreshToken(user.Id, session.Id, user.SecurityStamp, session.ClientName, now);
         db.RefreshTokens.Add(stored);
-        await db.SaveChangesAsync(cancellationToken);
         return new TokenPair(CreateAccessToken(user, session.Id, now), refreshToken, (int)JwtSettings.AccessTokenLifetime.TotalSeconds);
     }
 
@@ -150,21 +154,30 @@ public sealed class TokenService(RanaDbContext db, SessionService sessions, JwtS
             return InvalidRefreshToken;
         }
 
-        await EndAllSessionsAsync(replayed.UserId);
+        await EndAllSessionsAsync(replayed.UserId, replayed.SessionId);
         return InvalidRefreshToken;
     }
 
     /// <summary>
     /// 도난으로 보았을 때. securityStamp를 갈아 쿠키, 액세스 토큰, 갱신 토큰을 모두 끝내고, 세션과 갱신 토큰도 폐기해 정리한다.
     /// 갱신 토큰 폐기(UPDATE)만으로는 진행 중인 갱신이 넣는 새 토큰을 놓칠 수 있지만, 그 토큰에는 옛 stamp가 새겨져 있어 다음 갱신에서 막힌다.
-    /// 보안 조치라 요청이 끊겨도 끝까지 가도록 취소를 받지 않는다.
+    /// 보안 조치라 요청이 끊겨도 끝까지 가도록 취소를 받지 않는다. stamp 변경, 폐기, 감사 기록은 한 트랜잭션이다.
+    /// 토큰을 낸 쪽은 누군지 알 수 없으니 행위자는 익명이고, 기록에는 토큰이 아니라 그 토큰의 세션 id를 남긴다.
     /// </summary>
-    private async Task EndAllSessionsAsync(Guid userId)
+    private async Task EndAllSessionsAsync(Guid userId, Guid replayedSessionId)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
         var newStamp = Guid.NewGuid().ToString("N");
         await db.Users.Where(u => u.Id == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.SecurityStamp, newStamp), CancellationToken.None);
-        await sessions.RevokeAllAsync(userId, except: null, CancellationToken.None);
+        var ended = await sessions.RevokeAllAsync(userId, except: null, CancellationToken.None);
+        await audit.WriteAsync(new AuditEntry(
+            AuditEvents.RefreshTokenReuse,
+            AuditTargets.User,
+            userId,
+            new { replayedSessionId, endedSessions = ended },
+            Actor: AuditActor.Anonymous), CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
     }
 
     private static (RefreshToken Stored, string Token) NewRefreshToken(Guid userId, Guid sessionId, string securityStamp, string? clientName, DateTime now)

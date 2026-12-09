@@ -12,8 +12,8 @@ public static class SessionEndpoints
         var sessions = api.MapGroup("/me/sessions")
             .WithTags("Sessions")
             .RequireAuthorization()
-            .AddEndpointFilter<CsrfFilter>()
-            .AddEndpointFilter<PasswordChangeRequiredFilter>();
+            .RequireCsrf()
+            .RequirePasswordChanged();
 
         sessions.MapGet("", async (SessionService service, CurrentUser current, CancellationToken ct) =>
         {
@@ -25,7 +25,11 @@ public static class SessionEndpoints
         // 남의 세션 id를 주면 없는 것처럼 404로 답한다 (있는지 알려 주지 않는다).
         sessions.MapDelete("/{id:guid}", async (Guid id, SessionService service, CurrentUser current, Localizer localizer, HttpContext http, CancellationToken ct) =>
         {
-            if (!await service.RevokeAsync(id, current.Id!.Value, ct))
+            // 지금 이 기기를 고른 것은 로그아웃과 같아 감사 기록을 남기지 않는다. 다른 기기를 끊는 것만 남긴다.
+            var revoked = id == current.SessionId
+                ? await service.RevokeAsync(id, current.Id!.Value, ct)
+                : await service.RevokeDeviceAsync(id, current.Id!.Value, ct);
+            if (!revoked)
             {
                 return ApiProblems.From(ServiceError.NotFound("session_not_found"), localizer);
             }

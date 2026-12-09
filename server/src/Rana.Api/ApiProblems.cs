@@ -16,10 +16,23 @@ public static class ApiProblems
             extensions["params"] = error.Params;
         }
 
-        return Results.Problem(
+        var problem = Results.Problem(
             statusCode: error.Status,
             detail: localizer.Text($"errors.{error.Code}", error.Params),
             extensions: extensions);
+        // 너무 많은 요청이면 언제 다시 시도할지 알려 준다.
+        return error.Status == StatusCodes.Status429TooManyRequests ? new RetryAfterResult(problem, RetryAfterSeconds) : problem;
+    }
+
+    public const int RetryAfterSeconds = 1;
+
+    private sealed class RetryAfterResult(IResult inner, int seconds) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return inner.ExecuteAsync(httpContext);
+        }
     }
 
     /// <summary>우리 코드를 거치지 않고 나간 오류(라우팅, 예외 처리기 등)에 붙일 code. 상태 코드로만 정한다.</summary>
@@ -63,6 +76,7 @@ public sealed record ServiceError(int Status, string Code, IReadOnlyDictionary<s
     public static ServiceError NotFound(string code) => new(StatusCodes.Status404NotFound, code);
     public static ServiceError Conflict(string code) => new(StatusCodes.Status409Conflict, code);
     public static ServiceError Locked(string code) => new(StatusCodes.Status423Locked, code);
+    public static ServiceError TooManyRequests(string code) => new(StatusCodes.Status429TooManyRequests, code);
 }
 
 /// <summary>성공하면 Value, 실패하면 Error.</summary>

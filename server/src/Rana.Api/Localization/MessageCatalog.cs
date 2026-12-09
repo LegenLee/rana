@@ -66,8 +66,10 @@ public sealed partial class MessageCatalog
         return key;
     }
 
-    // 자리 표시자에는 숫자와 문자열만 들어가므로 InvariantCulture로 채운다. 문화권 데이터가 없는
-    // invariant 모드(Alpine, chiseled 이미지)에서는 CultureInfo.GetCultureInfo("ko")가 예외를 던지기 때문이다.
+    /// <summary>
+    /// 자리 표시자에는 숫자와 문자열만 들어가므로 InvariantCulture로 채운다. 문화권 데이터가 없는
+    /// invariant 모드(Alpine, chiseled 이미지)에서는 CultureInfo.GetCultureInfo("ko")가 예외를 던지기 때문이다.
+    /// </summary>
     private static string Format(string text, IReadOnlyDictionary<string, object>? parameters)
     {
         if (parameters is not { Count: > 0 })

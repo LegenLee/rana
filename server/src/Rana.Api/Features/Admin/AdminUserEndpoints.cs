@@ -12,8 +12,8 @@ public static class AdminUserEndpoints
         var users = api.MapGroup("/admin/users")
             .WithTags("Admin")
             .RequireAuthorization(Policies.Admin)
-            .AddEndpointFilter<CsrfFilter>()
-            .AddEndpointFilter<PasswordChangeRequiredFilter>();
+            .RequireCsrf()
+            .RequirePasswordChanged();
 
         users.MapGet("", async (string? search, bool? includeDeleted, int? limit, int? offset, UserAdminService service, Localizer localizer, TimeProvider time, CancellationToken ct) =>
         {

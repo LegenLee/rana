@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Rana.Api.Features.Admin;
@@ -7,8 +8,12 @@ using Rana.Data;
 
 namespace Rana.Api.Tests;
 
-/// <summary>테스트마다 임시 폴더에 DB와 키를 따로 두는 서버.</summary>
-public sealed class RanaApiFactory : WebApplicationFactory<Program>
+/// <summary>
+/// 테스트마다 임시 폴더에 DB와 키를 따로 두는 서버. settings로 설정 값을 더하고, services로 서비스를 바꾸거나 더한다
+/// (예: 저장 실패를 흉내 내는 EF 인터셉터를 IInterceptor로 등록).
+/// </summary>
+public sealed class RanaApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? services = null)
+    : WebApplicationFactory<Program>
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "rana-tests", Guid.NewGuid().ToString("N"));
 
@@ -20,6 +25,15 @@ public sealed class RanaApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Database:Provider", "sqlite");
         builder.UseSetting("ConnectionStrings:Rana", $"Data Source={Path.Combine(_root, "rana.db")}");
         builder.UseSetting("Rana:DataDirectory", DataDirectory);
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
+
+        if (services is not null)
+        {
+            builder.ConfigureTestServices(services);
+        }
     }
 
     /// <summary>서비스를 바로 불러 사용자를 만든다. 비밀번호를 주지 않으면 일회용 비밀번호를 돌려준다.</summary>

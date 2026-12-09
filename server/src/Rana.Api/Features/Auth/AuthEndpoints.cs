@@ -15,30 +15,27 @@ public static class AuthEndpoints
     {
         var auth = api.MapGroup("/auth").WithTags("Auth");
 
-        auth.MapPost("/login", async (LoginRequest request, AuthService service, SessionService sessions, TokenService tokens, Localizer localizer, HttpContext http, CancellationToken ct) =>
+        auth.MapPost("/login", async (LoginRequest request, AuthService service, Localizer localizer, HttpContext http, CancellationToken ct) =>
         {
             if (AuthService.ClientNameProblem(request.ClientName) is { } clientNameProblem)
             {
                 return ApiProblems.From(clientNameProblem, localizer);
             }
 
-            var result = await service.LoginAsync(request.Username, request.Password, ct);
+            var userAgent = request.Client == ClientKind.Web ? http.Request.Headers.UserAgent.ToString() : null;
+            var result = await service.SignInAsync(new SignInCommand(request.Username, request.Password, request.Client, request.ClientName, userAgent), ct);
             if (result.Error is { } error)
             {
                 return ApiProblems.From(error, localizer);
             }
 
-            var user = result.Value!;
-            var userAgent = request.Client == ClientKind.Web ? http.Request.Headers.UserAgent.ToString() : null;
-            var session = await sessions.CreateAsync(user, request.Client, request.ClientName, userAgent, ct);
+            var (user, session, tokens) = result.Value!;
             if (request.Client == ClientKind.Web)
             {
                 await SignInCookieAsync(http, user, session.Id);
-                return Results.Ok(new LoginResponse(UserResponse.From(user), null));
             }
 
-            var pair = await tokens.IssueAsync(user, session, ct);
-            return Results.Ok(new LoginResponse(UserResponse.From(user), pair));
+            return Results.Ok(new LoginResponse(UserResponse.From(user), tokens));
         }).AllowAnonymous();
 
         auth.MapPost("/refresh", async (RefreshRequest request, TokenService tokens, Localizer localizer, CancellationToken ct) =>
@@ -54,7 +51,7 @@ public static class AuthEndpoints
             Results.Ok(new CsrfResponse(antiforgery.GetAndStoreTokens(http).RequestToken!)))
             .RequireAuthorization();
 
-        var signedIn = auth.MapGroup("").RequireAuthorization().AddEndpointFilter<CsrfFilter>();
+        var signedIn = auth.MapGroup("").RequireAuthorization().RequireCsrf();
 
         // 지금 세션을 끝낸다. 웹 쿠키든 데스크톱·앱의 토큰이든 그 세션의 것은 다음 요청부터 막힌다.
         signedIn.MapPost("/logout", async (SessionService sessions, CurrentUser current, HttpContext http, CancellationToken ct) =>

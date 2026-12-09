@@ -24,7 +24,7 @@ public sealed class OptionalJsonConverterFactory : JsonConverterFactory
 
     private sealed class OptionalJsonConverter<T> : JsonConverter<Optional<T>>
     {
-        // null도 이 변환기가 받아야 "null을 보냄"을 알 수 있다. T가 null을 받지 못하면(bool 등) 역직렬화가 실패해 400이 된다.
+        /// <summary>null도 이 변환기가 받아야 "null을 보냄"을 알 수 있다. T가 null을 받지 못하면(bool 등) 역직렬화가 실패해 400이 된다.</summary>
         public override bool HandleNull => true;
 
         public override Optional<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>

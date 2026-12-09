@@ -138,7 +138,13 @@ public static class AuthSetup
         }
 
         var sessions = httpContext.RequestServices.GetRequiredService<SessionService>();
-        return await sessions.ValidateAsync(userId, stamp, sessionId, httpContext.RequestAborted);
+        if (await sessions.ValidateAsync(userId, stamp, sessionId, httpContext.RequestAborted) is not { } client)
+        {
+            return false;
+        }
+
+        httpContext.Items[CurrentUser.ClientItemKey] = client;
+        return true;
     }
 
     private static Task WriteProblemAsync(HttpContext httpContext, int status, string code)

@@ -12,7 +12,7 @@ const { t, te } = useI18n();
 const session = useSession();
 const route = useRoute();
 const router = useRouter();
-// 비밀번호를 바꿔야 하는 동안에는 다른 화면으로 갈 수 없으니, 바꾸지 않고 떠날 수 있게 여기서도 로그아웃한다 (공용 PC 등).
+/** 비밀번호를 바꿔야 하는 동안에는 다른 화면으로 갈 수 없으니, 바꾸지 않고 떠날 수 있게 여기서도 로그아웃한다 (공용 PC 등). */
 const { logout, loggingOut, logoutError } = useLogout();
 
 const current = ref('');

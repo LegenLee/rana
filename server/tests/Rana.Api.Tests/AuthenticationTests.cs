@@ -24,7 +24,7 @@ public sealed class AuthenticationTests : IDisposable
 
     public void Dispose() => _factory.Dispose();
 
-    // 진짜 키와 진짜 클레임으로 토큰을 만들고, 한 가지만 바꿔 본다.
+    /// <summary>진짜 키와 진짜 클레임으로 토큰을 만들고, 한 가지만 바꿔 본다.</summary>
     private async Task<(HttpClient Client, string Token)> ForgedTokenAsync(string kind)
     {
         await _factory.CreateUserAsync("desk", Password);
@@ -291,7 +291,7 @@ public sealed class AuthenticationTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await there.GetAsync("/api/v1/me")).StatusCode);
     }
 
-    // 값은 빼고 속성만 (소문자). 값에 우연히 "secure" 같은 글자가 들어 있어도 헷갈리지 않게.
+    /// <summary>값은 빼고 속성만 (소문자). 값에 우연히 "secure" 같은 글자가 들어 있어도 헷갈리지 않게.</summary>
     private static string[] CookieAttributes(HttpResponseMessage response, string name) =>
         response.Headers.GetValues("Set-Cookie")
             .Single(c => c.StartsWith(name + "=", StringComparison.Ordinal))

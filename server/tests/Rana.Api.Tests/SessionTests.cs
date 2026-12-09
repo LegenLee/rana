@@ -26,7 +26,7 @@ public sealed class SessionTests : IDisposable
 
     private Task<UserSession> SessionAsync(Guid id) => _factory.QueryDbAsync(db => db.Sessions.Single(s => s.Id == id));
 
-    // 쿠키를 직접 실어 보내는 요청. 브라우저의 쿠키 상자와 상관없이 그 쿠키 하나만 시험한다.
+    /// <summary>쿠키를 직접 실어 보내는 요청. 브라우저의 쿠키 상자와 상관없이 그 쿠키 하나만 시험한다.</summary>
     private async Task<HttpStatusCode> MeWithCookieAsync(string cookie)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
@@ -80,6 +80,40 @@ public sealed class SessionTests : IDisposable
         // 액세스 토큰이 15분 안 지났어도 세션이 끝났으니 바로 막힌다.
         Assert.Equal(HttpStatusCode.Unauthorized, (await desktop.SendAsync(Bearer(HttpMethod.Get, "/api/v1/me", tokens.AccessToken))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await desktop.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_is_undone_when_its_refresh_tokens_cannot_be_revoked()
+    {
+        using var factory = new RanaApiFactory(services: AuditTestKit.With(new FailOnCommandInterceptor(
+            sql => sql.Contains("UPDATE \"refresh_tokens\"", StringComparison.Ordinal))));
+        await factory.CreateUserAsync("desk", Password);
+        var desktop = factory.CreateClient();
+        var tokens = await LoginTokensAsync(desktop, "desk", Password);
+
+        var response = await desktop.SendAsync(Bearer(HttpMethod.Post, "/api/v1/auth/logout", tokens.AccessToken));
+
+        // 세션만 끝나고 갱신 토큰은 살아 있는 반쪽 상태가 아니라, 둘 다 그대로라 다시 로그아웃할 수 있다.
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await desktop.SendAsync(Bearer(HttpMethod.Get, "/api/v1/me", tokens.AccessToken))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_is_undone_when_its_new_token_cannot_be_saved()
+    {
+        var failing = new FailAddingInterceptor<RefreshToken> { Armed = false };
+        using var factory = new RanaApiFactory(services: AuditTestKit.With(failing));
+        await factory.CreateUserAsync("desk", Password);
+        var desktop = factory.CreateClient();
+        var tokens = await LoginTokensAsync(desktop, "desk", Password);
+
+        failing.Armed = true;
+        var failed = await desktop.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken });
+        failing.Armed = false;
+
+        // 옛 토큰이 "바뀌었는데 새 토큰은 없는" 상태로 남지 않아, 같은 토큰으로 다시 갱신할 수 있다.
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await desktop.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = tokens.RefreshToken })).StatusCode);
     }
 
     [Theory]

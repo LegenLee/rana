@@ -50,7 +50,7 @@ public static class PasswordHasher
         return iterations < Iterations ? PasswordVerification.SuccessRehashNeeded : PasswordVerification.Success;
     }
 
-    // macOS에서 들어온 한글은 자모가 풀린 NFD일 수 있어 NFC로 맞춘 뒤 해시한다.
+    /// <summary>macOS에서 들어온 한글은 자모가 풀린 NFD일 수 있어 NFC로 맞춘 뒤 해시한다.</summary>
     private static byte[] Derive(string password, byte[] salt, int iterations, int length) =>
         Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(password.Normalize(NormalizationForm.FormC)),

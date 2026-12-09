@@ -17,6 +17,11 @@ public sealed class CurrentUser(IHttpContextAccessor httpContextAccessor, RanaDb
     public Guid? SessionId =>
         Guid.TryParse(httpContextAccessor.HttpContext?.User.FindFirst(RanaClaims.SessionId)?.Value, out var id) ? id : null;
 
+    /// <summary>이 요청의 세션을 만든 클라이언트 (웹, 데스크톱, 앱). 인증할 때 세션을 확인하며 채운다.</summary>
+    public ClientKind? Client => httpContextAccessor.HttpContext?.Items[ClientItemKey] as ClientKind?;
+
+    internal const string ClientItemKey = "rana:client";
+
     /// <summary>쿠키로 인증된 요청인가 (CSRF 검사 대상).</summary>
     public bool IsCookieSession =>
         httpContextAccessor.HttpContext?.User.Identity?.AuthenticationType == AuthSchemes.Cookie;
