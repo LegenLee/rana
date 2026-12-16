@@ -19,6 +19,8 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<ProjectMemberRole> ProjectMemberRoles => Set<ProjectMemberRole>();
+    public DbSet<ProjectMemberTag> ProjectMemberTags => Set<ProjectMemberTag>();
+    public DbSet<ProjectMemberTagAssignment> ProjectMemberTagAssignments => Set<ProjectMemberTagAssignment>();
     public DbSet<TaskItemStatus> TaskStatuses => Set<TaskItemStatus>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<Tag> Tags => Set<Tag>();
@@ -129,8 +131,9 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
 
         modelBuilder.Entity<Project>(b =>
         {
-            b.Property(x => x.Key).HasMaxLength(16);
+            b.Property(x => x.Key).HasMaxLength(32);
             b.Property(x => x.Name).HasMaxLength(256);
+            b.Property(x => x.Description).HasMaxLength(1024);
             b.HasIndex(x => x.Key).IsUnique();
             b.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -153,6 +156,27 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ProjectMemberTag>(b =>
+        {
+            b.Property(x => x.Name).HasMaxLength(64);
+            b.Property(x => x.NormalizedName).HasMaxLength(64);
+            b.Property(x => x.Color).HasMaxLength(16);
+            b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.NormalizedName }).IsUnique();
+            // 붙인 태그가 같은 프로젝트의 것만 가리키게 하는 복합 FK의 대상
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
+        });
+
+        modelBuilder.Entity<ProjectMemberTagAssignment>(b =>
+        {
+            b.HasKey(x => new { x.ProjectId, x.UserId, x.TagId });
+            b.HasOne<ProjectMember>().WithMany().HasForeignKey(x => new { x.ProjectId, x.UserId }).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<ProjectMemberTag>().WithMany()
+                .HasForeignKey(x => new { x.ProjectId, x.TagId })
+                .HasPrincipalKey(t => new { t.ProjectId, t.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<TaskItemStatus>(b =>
         {
             b.Property(x => x.Name).HasMaxLength(64);
@@ -170,8 +194,10 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
             b.Property(x => x.Title).HasMaxLength(512);
             b.Property(x => x.Version).IsConcurrencyToken();
             b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            // 2026-12-15 RESTRICT를 NO ACTION으로 바꿈. 프로젝트를 영구 삭제하면 상태와 작업이 함께 cascade로 지워지는데,
+            // RESTRICT는 행마다 바로 확인해 지우는 순서에 따라 실패한다. NO ACTION은 문장이 끝날 때 확인한다.
             // 작업이 남은 상태는 지울 수 없다 (먼저 다른 상태로 옮긴다)
-            b.HasOne<TaskItemStatus>().WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<TaskItemStatus>().WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.NoAction);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.AssigneeId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
@@ -197,7 +223,8 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         modelBuilder.Entity<TaskComment>(b =>
         {
             b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
-            b.HasOne<TaskComment>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            // 2026-12-15 RESTRICT를 NO ACTION으로 바꿈 (TaskItem.StatusId와 같은 까닭. 작업을 지우면 답글과 원글이 함께 지워진다).
+            b.HasOne<TaskComment>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.TaskId, x.CreatedAt });
         });

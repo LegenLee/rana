@@ -178,9 +178,11 @@ public sealed class AuditReadTests : IDisposable
 
         // 서버가 켜질 때 심는 기본 역할의 role.created는 갓 남은 것이라 남는다. 비교에서 뺀다.
         var left = await _factory.LogsAsync();
+        // 2026-12-15 순서와 상관없이 비교함. 같은 시각의 기록은 id(uuidv7) 순으로 읽히는데, 같은 밀리초에 만든 id는 뒷부분이 무작위라 순서가 바뀐다.
+        (string, int)[] expected = [(AuditEvents.UserDeleted, 100), (AuditEvents.LockedOut, 100), (AuditEvents.RefreshTokenReused, 100), (AuditEvents.LoginFailed, 10)];
         Assert.Equal(
-            [(AuditEvents.UserDeleted, 100), (AuditEvents.LockedOut, 100), (AuditEvents.RefreshTokenReused, 100), (AuditEvents.LoginFailed, 10)],
-            left.Where(l => l.Event is not (AuditEvents.AuditPurged or AuditEvents.RoleCreated)).Select(l => (l.Event, (int)Math.Round((now - l.OccurredAt).TotalDays))));
+            expected.Order(),
+            left.Where(l => l.Event is not (AuditEvents.AuditPurged or AuditEvents.RoleCreated)).Select(l => (l.Event, (int)Math.Round((now - l.OccurredAt).TotalDays))).Order());
         var purged = Assert.Single(await _factory.LogsAsync(AuditEvents.AuditPurged));
         Assert.Equal((AuditActorKind.System, AuditVia.Server, 2), (purged.ActorKind, purged.Via, DetailsOf(purged).GetProperty("deleted").GetInt32()));
     }

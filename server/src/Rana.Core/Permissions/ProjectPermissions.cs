@@ -36,6 +36,21 @@ public sealed record ProjectRoleGrant(Guid ProjectId, IReadOnlyList<string> Acti
 /// </summary>
 public static class ProjectPermissions
 {
+    // 2026-12-15 프로젝트 API가 쓰는 관리 여부와 보이는지 여부를 더함.
+    /// <summary>
+    /// 프로젝트를 관리하는가: 관리자, 소유자, 프로젝트 관리자. 휴지통에 있어도 따진다 (복원과 영구 삭제를 할 사람).
+    /// 삭제된 사용자는 소유자라도 아니다.
+    /// </summary>
+    public static bool Manages(PermissionUser user, PermissionProject? project, PermissionMember? member) =>
+        !user.IsDeleted && project is not null && (user.IsAdmin || project.OwnerId == user.Id || member is { IsProjectAdmin: true });
+
+    /// <summary>
+    /// 프로젝트가 있다는 것을 아는가. 휴지통 밖이면 구성원(소유자 포함)과 관리자, 휴지통 안이면 관리하는 사람만 안다.
+    /// 모르는 사람에게는 404 project_not_found로 답한다.
+    /// </summary>
+    public static bool Sees(PermissionUser user, PermissionProject? project, PermissionMember? member) =>
+        Manages(user, project, member) || (!user.IsDeleted && project is { InTrash: false } && member is not null);
+
     public static ProjectAccess Judge(PermissionUser user, PermissionProject? project, PermissionMember? member, ProjectAction action)
     {
         if (user.IsDeleted || project is null)

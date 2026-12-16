@@ -17,6 +17,7 @@ public enum AuditRetentionClass
 /// <summary>
 /// 감사 사건 키. 일어난 일을 과거형으로 적는다 (user.created, role.assigned). 할 수 있는 일인 권한 동작(Permissions.ActionCatalog)과 다르다.
 /// 코드에 고정하고, 한 번 정한 키의 뜻은 바꾸지 않는다 (바꿔야 하면 새 키를 만든다). 화면 이름은 locales의 audit.{키}에 있다.
+/// 프로젝트 영역(project, project_role, member_tag)의 사건은 모두 감사 기록의 ProjectId를 채우고, 그때의 프로젝트 키를 details에 남긴다.
 /// </summary>
 public static class AuditEvents
 {
@@ -63,6 +64,67 @@ public static class AuditEvents
 
     public const string AuditPurged = "audit.purged";
 
+    // 2026-12-15 프로젝트 설정의 사건을 더함 (기획 문서 2026-12-09 기준: 프로젝트 설정은 감사 기록, 작업 내용은 작업 이력).
+
+    /// <summary>함께 넣은 기본 역할과 상태의 이름을 남긴다.</summary>
+    public const string ProjectCreated = "project.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 설명).</summary>
+    public const string ProjectUpdated = "project.updated";
+
+    /// <summary>휴지통으로 옮김.</summary>
+    public const string ProjectDeleted = "project.deleted";
+
+    public const string ProjectRestored = "project.restored";
+
+    /// <summary>영구 삭제. 사람이 했으면 cause purged, 보관 기간이 지나 정리 작업이 했으면 retention이다.</summary>
+    public const string ProjectPurged = "project.purged";
+
+    public const string ProjectOwnerChanged = "project.owner_changed";
+
+    /// <summary>대상은 사용자다. 함께 받은 역할과 프로젝트 관리자는 project_role.assigned와 project.admin_appointed(cause added)로 따로 남는다.</summary>
+    public const string ProjectMemberAdded = "project.member_added";
+
+    /// <summary>
+    /// 대상은 사용자다 (cause removed, left). 붙어 있던 구성원 태그는 그 수만 남긴다.
+    /// 잃는 역할과 프로젝트 관리자는 project_role.unassigned와 project.admin_dismissed(같은 cause)로 따로 남는다.
+    /// </summary>
+    public const string ProjectMemberRemoved = "project.member_removed";
+
+    /// <summary>대상은 사용자다. cause는 appointed, added(넣을 때), owner_changed(소유권을 넘긴 전 소유자)다.</summary>
+    public const string ProjectAdminAppointed = "project.admin_appointed";
+
+    /// <summary>대상은 사용자다. cause는 dismissed, removed, left다.</summary>
+    public const string ProjectAdminDismissed = "project.admin_dismissed";
+
+    public const string ProjectRoleCreated = "project_role.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 설명, 동작).</summary>
+    public const string ProjectRoleUpdated = "project_role.updated";
+
+    /// <summary>잃는 사람마다 project_role.unassigned(cause role_deleted)가 함께 남는다.</summary>
+    public const string ProjectRoleDeleted = "project_role.deleted";
+
+    /// <summary>대상은 사용자다. cause는 assigned, added(구성원을 넣을 때)다.</summary>
+    public const string ProjectRoleAssigned = "project_role.assigned";
+
+    /// <summary>대상은 사용자다. cause는 unassigned, removed와 left(구성원이 빠질 때), role_deleted(역할 삭제)다.</summary>
+    public const string ProjectRoleUnassigned = "project_role.unassigned";
+
+    public const string MemberTagCreated = "member_tag.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 색).</summary>
+    public const string MemberTagUpdated = "member_tag.updated";
+
+    /// <summary>표시용이라 떼어지는 사람마다 남기지 않고 그 수만 남긴다.</summary>
+    public const string MemberTagDeleted = "member_tag.deleted";
+
+    /// <summary>대상은 사용자다.</summary>
+    public const string MemberTagAssigned = "member_tag.assigned";
+
+    /// <summary>대상은 사용자다.</summary>
+    public const string MemberTagUnassigned = "member_tag.unassigned";
+
     public static readonly FrozenDictionary<string, AuditRetentionClass> All = new Dictionary<string, AuditRetentionClass>
     {
         [UserCreated] = AuditRetentionClass.Long,
@@ -89,6 +151,26 @@ public static class AuditEvents
         [RoleAssigned] = AuditRetentionClass.Long,
         [RoleUnassigned] = AuditRetentionClass.Long,
         [AuditPurged] = AuditRetentionClass.Long,
+        [ProjectCreated] = AuditRetentionClass.Long,
+        [ProjectUpdated] = AuditRetentionClass.Long,
+        [ProjectDeleted] = AuditRetentionClass.Long,
+        [ProjectRestored] = AuditRetentionClass.Long,
+        [ProjectPurged] = AuditRetentionClass.Long,
+        [ProjectOwnerChanged] = AuditRetentionClass.Long,
+        [ProjectMemberAdded] = AuditRetentionClass.Long,
+        [ProjectMemberRemoved] = AuditRetentionClass.Long,
+        [ProjectAdminAppointed] = AuditRetentionClass.Long,
+        [ProjectAdminDismissed] = AuditRetentionClass.Long,
+        [ProjectRoleCreated] = AuditRetentionClass.Long,
+        [ProjectRoleUpdated] = AuditRetentionClass.Long,
+        [ProjectRoleDeleted] = AuditRetentionClass.Long,
+        [ProjectRoleAssigned] = AuditRetentionClass.Long,
+        [ProjectRoleUnassigned] = AuditRetentionClass.Long,
+        [MemberTagCreated] = AuditRetentionClass.Long,
+        [MemberTagUpdated] = AuditRetentionClass.Long,
+        [MemberTagDeleted] = AuditRetentionClass.Long,
+        [MemberTagAssigned] = AuditRetentionClass.Long,
+        [MemberTagUnassigned] = AuditRetentionClass.Long,
     }.ToFrozenDictionary();
 }
 
@@ -99,4 +181,7 @@ public static class AuditTargets
     public const string Session = "session";
     public const string Role = "role";
     public const string AuditLog = "audit_log";
+    public const string Project = "project";
+    public const string ProjectRole = "project_role";
+    public const string MemberTag = "member_tag";
 }

@@ -138,3 +138,30 @@ public sealed class WatchQueriesInterceptor(Func<string, bool> matches) : DbComm
         return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
     }
 }
+
+/// <summary>
+/// 트랜잭션이 시작된 직후, 같은 연결과 트랜잭션에서 SQL 하나를 더 실행한다 (Armed일 때 한 번만). SQL의 $p0에는 parameter가 돌려주는 값이 들어간다.
+/// 트랜잭션 밖에서 읽고 판단한 뒤 트랜잭션에 들어가기 전에 다른 요청이 확정한 순서를 명시적으로 만들려는 것이다.
+/// </summary>
+public sealed class RunOnTransactionStartInterceptor(string sql, Func<object> parameter) : DbTransactionInterceptor
+{
+    public bool Armed { get; set; }
+
+    public override async ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+    {
+        if (Armed)
+        {
+            Armed = false;
+            await using var extra = connection.CreateCommand();
+            extra.Transaction = result;
+            extra.CommandText = sql;
+            var value = extra.CreateParameter();
+            value.ParameterName = "$p0";
+            value.Value = parameter();
+            extra.Parameters.Add(value);
+            await extra.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return result;
+    }
+}

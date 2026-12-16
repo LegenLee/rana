@@ -42,3 +42,36 @@ public sealed class ProjectMemberRole
     public Guid UserId { get; set; }
     public Guid RoleId { get; set; }
 }
+
+// 2026-12-15 프로젝트 구성원 태그를 더함.
+/// <summary>
+/// 프로젝트 구성원 태그. "이 사람은 FE를 맡는다"처럼 구성원을 표시하는 데만 쓰고, 권한과는 관계없다 (권한은 프로젝트 역할이 준다).
+/// 프로젝트마다 따로 있는 목록이고, 작업 태그(Tag)와 다른 목록이다.
+/// </summary>
+public sealed class ProjectMemberTag
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid ProjectId { get; set; }
+
+    /// <summary>보이는 이름 (Projects.ProjectText.Clean으로 다듬은 값).</summary>
+    public required string Name { get; set; }
+
+    /// <summary>중복 검사용 (Projects.ProjectText.Normalize). 프로젝트 안에서 유일하다.</summary>
+    public required string NormalizedName { get; set; }
+
+    /// <summary>#rrggbb (소문자). 없으면 화면이 정한다.</summary>
+    public string? Color { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>
+/// 구성원에게 붙인 프로젝트 구성원 태그. 태그는 같은 프로젝트의 것만 가리킬 수 있다 (복합 FK).
+/// 구성원에서 빠지거나 태그를 지우면 함께 지워진다.
+/// </summary>
+public sealed class ProjectMemberTagAssignment
+{
+    public Guid ProjectId { get; set; }
+    public Guid UserId { get; set; }
+    public Guid TagId { get; set; }
+}

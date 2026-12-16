@@ -29,7 +29,7 @@ public sealed class RoleService(RanaDbContext db, AuditWriter audit, TimeProvide
 
     public async Task<ServiceResult<SystemRole>> CreateAsync(CreateRoleCommand command, CancellationToken cancellationToken)
     {
-        var (name, description, actions) = (Name(command.Name), Description(command.Description), CleanActions(command.Actions));
+        var (name, description, actions) = (RoleRules.Name(command.Name), RoleRules.Description(command.Description), RoleRules.Actions(command.Actions, ActionScope.System));
         if ((name.Error ?? description.Error ?? actions.Error) is { } problem)
         {
             return problem;
@@ -76,9 +76,9 @@ public sealed class RoleService(RanaDbContext db, AuditWriter audit, TimeProvide
             return ServiceError.Conflict("role_changed");
         }
 
-        var name = command.Name.HasValue ? Name(command.Name.Value) : role.Name;
-        var description = command.Description.HasValue ? Description(command.Description.Value) : role.Description;
-        var actions = command.Actions.HasValue ? CleanActions(command.Actions.Value) : role.Actions;
+        var name = command.Name.HasValue ? RoleRules.Name(command.Name.Value) : role.Name;
+        var description = command.Description.HasValue ? RoleRules.Description(command.Description.Value) : role.Description;
+        var actions = command.Actions.HasValue ? RoleRules.Actions(command.Actions.Value, ActionScope.System) : role.Actions;
         if ((name.Error ?? description.Error ?? actions.Error) is { } problem)
         {
             return problem;
@@ -308,43 +308,5 @@ public sealed class RoleService(RanaDbContext db, AuditWriter audit, TimeProvide
 
         var role = await db.SystemRoles.Where(r => r.Id == roleId).Select(r => new RoleSummary(r.Id, r.Name)).SingleOrDefaultAsync(cancellationToken);
         return role is null ? (null, ServiceError.NotFound("role_not_found")) : (role, null);
-    }
-
-    private static ServiceResult<string> Name(string? name) => RoleName.Validate(name) switch
-    {
-        RoleNameValidation.Empty => ServiceError.BadRequest("role_name_empty"),
-        RoleNameValidation.TooLong => ServiceError.BadRequest("role_name_too_long", new Dictionary<string, object> { ["max"] = RoleName.MaxLength }),
-        _ => RoleName.Clean(name!),
-    };
-
-    /// <summary>앞뒤 공백을 지우고 NFC로 맞춘다. 비면 없음(null)이다.</summary>
-    private static ServiceResult<string?> Description(string? description) =>
-        description?.Trim().Normalize(System.Text.NormalizationForm.FormC) switch
-        {
-            null or "" => new ServiceResult<string?>(null, null),
-            { Length: > RoleName.DescriptionMaxLength } => ServiceError.BadRequest("role_description_too_long", new Dictionary<string, object> { ["max"] = RoleName.DescriptionMaxLength }),
-            var cleaned => cleaned,
-        };
-
-    /// <summary>시스템 동작만 받는다. 겹친 것은 하나로 하고, 동작 목록에 정의한 순서로 맞춘다 (바뀌었는지 비교하기 쉽게).</summary>
-    private static ServiceResult<string[]> CleanActions(IReadOnlyList<string?>? actions)
-    {
-        if (actions is null || actions.Any(a => a is null))
-        {
-            return ServiceError.BadRequest("invalid_request");
-        }
-
-        foreach (var action in actions)
-        {
-            switch (ActionCatalog.ScopeOf(action))
-            {
-                case null:
-                    return ServiceError.BadRequest("action_unknown", new Dictionary<string, object> { ["action"] = action! });
-                case ActionScope.Project:
-                    return ServiceError.BadRequest("action_wrong_scope", new Dictionary<string, object> { ["action"] = action! });
-            }
-        }
-
-        return SystemActions.All.Select(a => a.Key).Where(actions.Contains).ToArray();
     }
 }

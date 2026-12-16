@@ -56,6 +56,17 @@
   "roles": {
     "defaultName": "Member"
   },
+  "projects": {
+    "defaultRoles": {
+      "member": "Member",
+      "viewer": "Viewer"
+    },
+    "defaultStatuses": {
+      "todo": "To do",
+      "inProgress": "In progress",
+      "done": "Done"
+    }
+  },
   "actions": {
     "project": {
       "create": "Create projects",
@@ -78,6 +89,10 @@
     },
     "tag": {
       "create": "Create tags"
+    },
+    "member_tag": {
+      "create": "Create member tags",
+      "assign": "Tag members"
     }
   },
   "audit": {
@@ -114,6 +129,32 @@
     },
     "audit": {
       "purged": "Audit records past retention removed"
+    },
+    "project": {
+      "created": "Project created",
+      "updated": "Project name or description changed",
+      "deleted": "Project moved to the trash",
+      "restored": "Project restored",
+      "purged": "Project permanently deleted",
+      "owner_changed": "Project ownership transferred",
+      "member_added": "Member added",
+      "member_removed": "Member removed",
+      "admin_appointed": "Project admin appointed",
+      "admin_dismissed": "Project admin dismissed"
+    },
+    "project_role": {
+      "created": "Project role created",
+      "updated": "Project role changed",
+      "deleted": "Project role deleted",
+      "assigned": "Project role assigned",
+      "unassigned": "Project role unassigned"
+    },
+    "member_tag": {
+      "created": "Member tag created",
+      "updated": "Member tag changed",
+      "deleted": "Member tag deleted",
+      "assigned": "Member tag added to a member",
+      "unassigned": "Member tag removed from a member"
     }
   },
   "errors": {
@@ -164,7 +205,29 @@
     "action_wrong_scope": "This action can't be put in this role: {action}",
     "role_changed": "The role was changed elsewhere. Reload it and try again.",
     "role_is_default": "The default role can't be deleted. Make another role the default first.",
-    "role_default_not_editable": "Whether a role is the default can't be changed by editing it. Use set as default instead."
+    "role_default_not_editable": "Whether a role is the default can't be changed by editing it. Use set as default instead.",
+    "project_not_found": "Project not found.",
+    "project_key_empty": "Enter a project key.",
+    "project_key_invalid": "A project key must be {min} to {max} English letters and digits, starting with a letter.",
+    "project_key_taken": "This project key is already in use. Keys of projects in the trash can't be reused either.",
+    "project_key_not_editable": "A project key can't be changed.",
+    "project_name_empty": "Enter a project name.",
+    "project_name_too_long": "A project name must be {max} characters or fewer.",
+    "project_description_too_long": "A project description must be {max} characters or fewer.",
+    "project_in_trash": "This project is in the trash. Restore it first.",
+    "project_not_in_trash": "This project is not in the trash.",
+    "project_admin_required": "Only project admins can do this.",
+    "project_owner_required": "Only the project owner or an administrator can do this.",
+    "project_owner_not_member": "Ownership can only go to a member of this project.",
+    "project_owner_cannot_leave": "The project owner can't leave. Transfer ownership first.",
+    "project_owner_always_admin": "The project owner is always a project admin.",
+    "project_member_exists": "Already a member of this project.",
+    "project_member_not_found": "Not a member of this project.",
+    "member_tag_not_found": "Member tag not found.",
+    "member_tag_name_empty": "Enter a member tag name.",
+    "member_tag_name_too_long": "A member tag name must be {max} characters or fewer.",
+    "member_tag_name_taken": "This member tag name is already in use.",
+    "member_tag_color_invalid": "A color must look like #rrggbb, for example #3b82f6."
   },
   "server": {
     "createAdmin": {

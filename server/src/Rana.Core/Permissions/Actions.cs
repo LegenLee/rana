@@ -75,9 +75,16 @@ public static class ProjectActions
     public static readonly ProjectAction CommentCreate = new("comment.create");
     public static readonly ProjectAction TagCreate = new("tag.create");
 
+    // 2026-12-15 프로젝트 구성원 태그의 만들기와 붙이기를 동작으로 더함. 이름 바꾸기와 지우기는 프로젝트 관리자만 한다.
+    /// <summary>프로젝트 구성원 태그 만들기.</summary>
+    public static readonly ProjectAction MemberTagCreate = new("member_tag.create");
+
+    /// <summary>구성원에게 프로젝트 구성원 태그를 붙이고 떼기.</summary>
+    public static readonly ProjectAction MemberTagAssign = new("member_tag.assign");
+
     /// <summary>정의한 순서 그대로. 화면에 이 순서로 보인다.</summary>
     public static readonly IReadOnlyList<ProjectAction> All =
-        [ProjectUpdate, StatusManage, TaskCreate, TaskUpdate, TaskChangeStatus, TaskDelete, CommentCreate, TagCreate];
+        [ProjectUpdate, StatusManage, TaskCreate, TaskUpdate, TaskChangeStatus, TaskDelete, CommentCreate, TagCreate, MemberTagCreate, MemberTagAssign];
 
     private static readonly FrozenDictionary<string, ProjectAction> ByKey = All.ToFrozenDictionary(a => a.Key, StringComparer.Ordinal);
 

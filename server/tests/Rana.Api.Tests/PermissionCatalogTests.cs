@@ -64,6 +64,8 @@ public sealed partial class PermissionCatalogTests : IDisposable
             ("task.delete", ActionScope.Project),
             ("comment.create", ActionScope.Project),
             ("tag.create", ActionScope.Project),
+            ("member_tag.create", ActionScope.Project),
+            ("member_tag.assign", ActionScope.Project),
         ];
 
         Assert.Equal(expected, ActionCatalog.All);

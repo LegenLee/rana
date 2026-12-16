@@ -43,14 +43,21 @@ public sealed class PermissionService(RanaDbContext db, CurrentUser currentUser)
 
     /// <summary>
     /// 그 프로젝트에서 동작을 할 수 있는가 (ProjectPermissions.Judge). 없음(None)이면 프로젝트가 있다는 것도 드러내지 않는다 (404).
+    /// </summary>
+    public async Task<ProjectAccess> JudgeProjectAsync(Guid projectId, ProjectAction action, CancellationToken cancellationToken) =>
+        (await ProjectAsync(projectId, cancellationToken)).Judge(action);
+
+    // 2026-12-15 판단에 쓰는 데이터를 ProjectGate로 묶어, 프로젝트 API가 동작 판단 말고도 보이는지와 관리 여부를 함께 보게 함.
+    /// <summary>
+    /// 그 프로젝트에서 요청한 사용자의 자리 (프로젝트, 구성원 행, 배정된 프로젝트 역할). 추적하지 않고 읽는다.
     /// 배정은 역할의 id로만 잇고 프로젝트는 판단 함수가 맞춰 본다: 다른 프로젝트의 역할을 가리키는 데이터가 있어도 권한이 새지 않게.
     /// </summary>
-    public async Task<ProjectAccess> JudgeProjectAsync(Guid projectId, ProjectAction action, CancellationToken cancellationToken)
+    public async Task<ProjectGate> ProjectAsync(Guid projectId, CancellationToken cancellationToken)
     {
         // 삭제된 사용자는 읽히지 않는다 (CurrentUser). 소유자였어도 아무것도 없다.
         if (await currentUser.GetAsync(cancellationToken) is not { } user)
         {
-            return ProjectAccess.None;
+            return new ProjectGate(new PermissionUser(Guid.Empty, IsAdmin: false, IsDeleted: true), null, null);
         }
 
         var project = await db.Projects.AsNoTracking()
@@ -71,6 +78,6 @@ public sealed class PermissionService(RanaDbContext db, CurrentUser currentUser)
             member = new PermissionMember(membership.IsProjectAdmin, [.. roles.Select(r => new ProjectRoleGrant(r.ProjectId, r.Actions))]);
         }
 
-        return ProjectPermissions.Judge(new PermissionUser(user.Id, user.IsAdmin, user.DeletedAt is not null), project, member, action);
+        return new ProjectGate(new PermissionUser(user.Id, user.IsAdmin, user.DeletedAt is not null), project, member);
     }
 }
