@@ -141,6 +141,9 @@ internal static class AuditTestKit
     public static Action<IServiceCollection> With(IInterceptor interceptor) =>
         services => services.AddSingleton(interceptor);
 
+    /// <summary>명령 텍스트에 이 SQL이 있는가. 이름을 감싸는 따옴표는 보지 않는다 (SQLite에는 붙고 PostgreSQL에는 붙지 않는다).</summary>
+    public static Func<string, bool> Sql(string text) => command => command.Replace("\"", "", StringComparison.Ordinal).Contains(text, StringComparison.Ordinal);
+
     public static Task<List<AuditLog>> LogsAsync(this RanaApiFactory factory, string? @event = null) =>
         factory.QueryDbAsync(db => db.AuditLogs
             .Where(a => @event == null || a.Event == @event)

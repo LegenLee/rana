@@ -18,6 +18,7 @@
 - **예외: 로그인 시도의 선점과 반환(`AuthService.TryReserveAttemptAsync`, `ResetAttemptsAsync`)은 다른 쓰기와 묶지 않음. 선점은 다른 요청에 바로 보여야 하고, 반환은 요청이 끊겨도 남아야 함. 묶으면 SQLite에서 비밀번호 해시 동안 쓰기 잠금을 쥐어 로그인이 한 줄로 섬**
 - **예외: 서로 독립인 정리 작업은 감싸지 않음. 하나만 되어도 해가 없고, 다음 정리 때 나머지를 지움 (예: `SessionService.PurgeAsync`의 오래된 세션 삭제와 만료된 갱신 토큰 삭제)**
 - 격리가 목적인 트랜잭션은 이 규칙과 별개임 (예: 마지막 관리자를 지키는 Serializable 트랜잭션과 재시도)
+- 프로젝트 안의 구성원, 역할, 역할 배정, 태그, 상태, 작업을 바꾸는 경로는 `WithProjectLockAsync`로 묶음. 프로젝트 행을 잠그는 경로에 `SerializableAsync`를 쓰지 않음
 - 취소 토큰은 요청의 것을 넘기되, 다음은 `CancellationToken.None`을 씀
   - 보안 기록(로그인 실패, 잠김, 갱신 토큰 도난 판정)은 처음부터 끝까지. 공격자가 요청을 보내자마자 끊어 기록과 잠금을 피하지 못하게
   - 로그인 시도의 선점과 반환(`AuthService.TryReserveAttemptAsync`, `ResetAttemptsAsync`)도 처음부터 끝까지. 요청이 끊겨도 시도 횟수가 어긋나지 않게 (맞는 비밀번호 직후에 끊긴 요청이 쌓여, 공격이 아닌데 계정이 잠기는 일이 없게)

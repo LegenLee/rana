@@ -155,6 +155,19 @@
       "deleted": "Member tag deleted",
       "assigned": "Member tag added to a member",
       "unassigned": "Member tag removed from a member"
+    },
+    "status": {
+      "created": "Task status created",
+      "updated": "Task status changed",
+      "deleted": "Task status deleted"
+    },
+    "tag": {
+      "created": "Task tag created",
+      "updated": "Task tag changed",
+      "deleted": "Task tag deleted"
+    },
+    "task": {
+      "purged": "Task permanently deleted"
     }
   },
   "errors": {
@@ -227,7 +240,33 @@
     "member_tag_name_empty": "Enter a member tag name.",
     "member_tag_name_too_long": "A member tag name must be {max} characters or fewer.",
     "member_tag_name_taken": "This member tag name is already in use.",
-    "member_tag_color_invalid": "A color must look like #rrggbb, for example #3b82f6."
+    "color_invalid": "A color must look like #rrggbb, for example #3b82f6.",
+    "status_not_found": "Task status not found.",
+    "status_unknown": "This project has no such task status.",
+    "status_name_empty": "Enter a task status name.",
+    "status_name_too_long": "A task status name must be {max} characters or fewer.",
+    "status_name_taken": "This task status name is already in use.",
+    "status_done_exists": "A project can have only one done status.",
+    "status_done_fixed": "The done status can't be deleted or moved to another category.",
+    "status_last_open": "At least one status that is not done must remain.",
+    "status_in_use": "This status has {count} tasks. Choose whether to move them to another status or to the trash.",
+    "tag_not_found": "Task tag not found.",
+    "tag_unknown": "The list has a task tag that is not in this project.",
+    "tag_name_empty": "Enter a task tag name.",
+    "tag_name_too_long": "A task tag name must be {max} characters or fewer.",
+    "tag_name_taken": "This task tag name is already in use.",
+    "task_not_found": "Task not found.",
+    "task_title_empty": "Enter a task title.",
+    "task_title_too_long": "A task title must be {max} characters or fewer.",
+    "task_content_too_long": "Task content must be {max} characters or fewer.",
+    "task_dates_invalid": "The start date can't be after the due date.",
+    "task_assignee_not_member": "Only members of this project can be assigned. Deleted accounts can't.",
+    "task_changed": "The task was changed elsewhere. Reload it and try again.",
+    "task_field_not_editable": "This value can't be changed by editing the task: {field}",
+    "task_in_trash": "This task is in the trash. Restore it first.",
+    "task_not_in_trash": "This task is not in the trash.",
+    "task_position_stale": "The order of tasks changed in the meantime. Reload and try again.",
+    "task_history_not_found": "Task history entry not found."
   },
   "server": {
     "createAdmin": {

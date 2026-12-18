@@ -174,7 +174,7 @@ public sealed class RoleAuditTests
     [Fact]
     public async Task Restoring_reads_the_returning_roles_inside_its_transaction()
     {
-        var watch = new WatchQueriesInterceptor(sql => sql.Contains("FROM \"user_roles\"", StringComparison.Ordinal));
+        var watch = new WatchQueriesInterceptor(Sql("FROM user_roles"));
         using var factory = new RanaApiFactory(services: With(watch));
         var admin = await AdminAsync(factory);
         var role = await admin.CreateRoleAsync("writers");
@@ -326,7 +326,7 @@ public sealed class RoleAuditTests
     [Fact]
     public async Task Creating_an_account_is_undone_when_its_default_role_cannot_be_assigned()
     {
-        using var factory = new RanaApiFactory(services: With(new FailOnCommandInterceptor(sql => sql.Contains("INSERT INTO \"user_roles\"", StringComparison.Ordinal))));
+        using var factory = new RanaApiFactory(services: With(new FailOnCommandInterceptor(Sql("INSERT INTO user_roles"))));
         var admin = await AdminAsync(factory);
 
         var response = await admin.PostAsJsonAsync(Users, new { username = "member", password = Password });

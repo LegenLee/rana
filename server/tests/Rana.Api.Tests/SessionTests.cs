@@ -86,7 +86,7 @@ public sealed class SessionTests : IDisposable
     public async Task Logout_is_undone_when_its_refresh_tokens_cannot_be_revoked()
     {
         using var factory = new RanaApiFactory(services: AuditTestKit.With(new FailOnCommandInterceptor(
-            sql => sql.Contains("UPDATE \"refresh_tokens\"", StringComparison.Ordinal))));
+            AuditTestKit.Sql("UPDATE refresh_tokens"))));
         await factory.CreateUserAsync("desk", Password);
         var desktop = factory.CreateClient();
         var tokens = await LoginTokensAsync(desktop, "desk", Password);
@@ -248,7 +248,7 @@ public sealed class SessionTests : IDisposable
         var id = (await SessionsOfAsync("web")).Single().Id;
 
         // 85일 전에 로그인했으면 14일을 밀어도 90일째에서 멈춘다.
-        var createdAt = DateTime.UtcNow - TimeSpan.FromDays(85);
+        var createdAt = TestTime.UtcNow - TimeSpan.FromDays(85);
         await _factory.WithDbAsync(db =>
         {
             var session = db.Sessions.Single(s => s.Id == id);
@@ -332,8 +332,8 @@ public sealed class SessionTests : IDisposable
         var id = (await SessionsOfAsync("web")).Single().Id;
 
         // 주기 안: 마지막 사용 시각도, 만료도 그대로.
-        var recent = DateTime.UtcNow - TimeSpan.FromMinutes(1);
-        var expires = DateTime.UtcNow + TimeSpan.FromDays(3);
+        var recent = TestTime.UtcNow - TimeSpan.FromMinutes(1);
+        var expires = TestTime.UtcNow + TimeSpan.FromDays(3);
         await _factory.WithDbAsync(db =>
         {
             var session = db.Sessions.Single(s => s.Id == id);
@@ -362,7 +362,7 @@ public sealed class SessionTests : IDisposable
         var desktop = _factory.CreateClient();
         var tokens = await LoginTokensAsync(desktop, "desk", Password);
         var id = SessionIdOf(tokens.AccessToken);
-        var expires = DateTime.UtcNow + TimeSpan.FromDays(3);
+        var expires = TestTime.UtcNow + TimeSpan.FromDays(3);
         await _factory.WithDbAsync(db =>
         {
             var session = db.Sessions.Single(s => s.Id == id);

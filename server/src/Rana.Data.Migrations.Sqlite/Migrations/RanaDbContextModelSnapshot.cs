@@ -15,7 +15,7 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Rana.Core.Entities.AuditLog", b =>
                 {
@@ -577,6 +577,9 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tags");
 
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_tags_project_id_id");
+
                     b.HasIndex("ProjectId", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ix_tags_project_id_normalized_name");
@@ -658,6 +661,11 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("actor_id");
 
+                    b.Property<string>("Cause")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cause");
+
                     b.Property<DateTime>("ChangedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("changed_at");
@@ -718,6 +726,7 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         .HasColumnName("completed_at");
 
                     b.Property<string>("Content")
+                        .HasMaxLength(65536)
                         .HasColumnType("TEXT")
                         .HasColumnName("content");
 
@@ -773,14 +782,14 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tasks");
 
-                    b.HasIndex("AssigneeId")
-                        .HasDatabaseName("ix_tasks_assignee_id");
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_tasks_project_id_id");
 
                     b.HasIndex("AuthorId")
                         .HasDatabaseName("ix_tasks_author_id");
 
-                    b.HasIndex("StatusId")
-                        .HasDatabaseName("ix_tasks_status_id");
+                    b.HasIndex("ProjectId", "AssigneeId")
+                        .HasDatabaseName("ix_tasks_project_id_assignee_id");
 
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique()
@@ -820,6 +829,12 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("name");
 
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("normalized_name");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT")
                         .HasColumnName("project_id");
@@ -837,14 +852,17 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                     b.HasKey("Id")
                         .HasName("pk_task_statuses");
 
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_task_statuses_project_id_id");
+
                     b.HasIndex("ProjectId")
                         .IsUnique()
                         .HasDatabaseName("ix_task_statuses_project_id_done")
                         .HasFilter("category = 'done'");
 
-                    b.HasIndex("ProjectId", "Name")
+                    b.HasIndex("ProjectId", "NormalizedName")
                         .IsUnique()
-                        .HasDatabaseName("ix_task_statuses_project_id_name");
+                        .HasDatabaseName("ix_task_statuses_project_id_normalized_name");
 
                     b.ToTable("task_statuses", (string)null);
                 });
@@ -859,11 +877,18 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("tag_id");
 
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("project_id");
+
                     b.HasKey("TaskId", "TagId")
                         .HasName("pk_task_tags");
 
-                    b.HasIndex("TagId")
-                        .HasDatabaseName("ix_task_tags_tag_id");
+                    b.HasIndex("ProjectId", "TagId")
+                        .HasDatabaseName("ix_task_tags_project_id_tag_id");
+
+                    b.HasIndex("ProjectId", "TaskId")
+                        .HasDatabaseName("ix_task_tags_project_id_task_id");
 
                     b.ToTable("task_tags", (string)null);
                 });
@@ -1225,12 +1250,6 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 {
                     b.HasOne("Rana.Core.Entities.User", null)
                         .WithMany()
-                        .HasForeignKey("AssigneeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_tasks_users_assignee_id");
-
-                    b.HasOne("Rana.Core.Entities.User", null)
-                        .WithMany()
                         .HasForeignKey("AuthorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
@@ -1243,12 +1262,19 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_tasks_projects_project_id");
 
+                    b.HasOne("Rana.Core.Entities.ProjectMember", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "AssigneeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_tasks_project_members_project_id_assignee_id");
+
                     b.HasOne("Rana.Core.Entities.TaskItemStatus", null)
                         .WithMany()
-                        .HasForeignKey("StatusId")
+                        .HasForeignKey("ProjectId", "StatusId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("fk_tasks_task_statuses_status_id");
+                        .HasConstraintName("fk_tasks_task_statuses_project_id_status_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.TaskItemStatus", b =>
@@ -1265,17 +1291,19 @@ namespace Rana.Data.Migrations.Sqlite.Migrations
                 {
                     b.HasOne("Rana.Core.Entities.Tag", null)
                         .WithMany()
-                        .HasForeignKey("TagId")
+                        .HasForeignKey("ProjectId", "TagId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_task_tags_tags_tag_id");
+                        .HasConstraintName("fk_task_tags_tags_project_id_tag_id");
 
                     b.HasOne("Rana.Core.Entities.TaskItem", null)
                         .WithMany()
-                        .HasForeignKey("TaskId")
+                        .HasForeignKey("ProjectId", "TaskId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_task_tags_tasks_task_id");
+                        .HasConstraintName("fk_task_tags_tasks_project_id_task_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.User", b =>

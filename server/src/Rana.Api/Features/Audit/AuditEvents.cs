@@ -17,7 +17,7 @@ public enum AuditRetentionClass
 /// <summary>
 /// 감사 사건 키. 일어난 일을 과거형으로 적는다 (user.created, role.assigned). 할 수 있는 일인 권한 동작(Permissions.ActionCatalog)과 다르다.
 /// 코드에 고정하고, 한 번 정한 키의 뜻은 바꾸지 않는다 (바꿔야 하면 새 키를 만든다). 화면 이름은 locales의 audit.{키}에 있다.
-/// 프로젝트 영역(project, project_role, member_tag)의 사건은 모두 감사 기록의 ProjectId를 채우고, 그때의 프로젝트 키를 details에 남긴다.
+/// 프로젝트 영역(project, project_role, member_tag, status, tag, task)의 사건은 모두 감사 기록의 ProjectId를 채우고, 그때의 프로젝트 키를 details에 남긴다.
 /// </summary>
 public static class AuditEvents
 {
@@ -125,6 +125,30 @@ public static class AuditEvents
     /// <summary>대상은 사용자다.</summary>
     public const string MemberTagUnassigned = "member_tag.unassigned";
 
+    // 2026-12-16 작업 단계의 사건을 더함. 작업 내용의 변경은 작업 이력(TaskHistory)에 남기고, 여기에는 설정의 변경과 영구 삭제만 남긴다.
+
+    public const string StatusCreated = "status.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 색, 분류, 열의 자리).</summary>
+    public const string StatusUpdated = "status.updated";
+
+    /// <summary>있던 작업을 어디로 몇 개 옮겼는지, 또는 휴지통으로 몇 개 보냈는지 남긴다. 작업마다의 변경은 작업 이력에 남는다.</summary>
+    public const string StatusDeleted = "status.deleted";
+
+    public const string TagCreated = "tag.created";
+
+    /// <summary>바뀐 필드마다 전과 후를 남긴다 (이름, 색).</summary>
+    public const string TagUpdated = "tag.updated";
+
+    /// <summary>붙어 있던 작업의 수만 남긴다.</summary>
+    public const string TagDeleted = "tag.deleted";
+
+    /// <summary>
+    /// 작업의 영구 삭제. 작업 이력도 함께 지워지므로 여기에 작업 번호와 제목을 남긴다. 사람이 했으면 cause purged,
+    /// 보관 기간이 지나 정리 작업이 했으면 retention이다. 프로젝트를 영구 삭제할 때는 남기지 않는다 (project.purged 하나로 안다).
+    /// </summary>
+    public const string TaskPurged = "task.purged";
+
     public static readonly FrozenDictionary<string, AuditRetentionClass> All = new Dictionary<string, AuditRetentionClass>
     {
         [UserCreated] = AuditRetentionClass.Long,
@@ -171,6 +195,13 @@ public static class AuditEvents
         [MemberTagDeleted] = AuditRetentionClass.Long,
         [MemberTagAssigned] = AuditRetentionClass.Long,
         [MemberTagUnassigned] = AuditRetentionClass.Long,
+        [StatusCreated] = AuditRetentionClass.Long,
+        [StatusUpdated] = AuditRetentionClass.Long,
+        [StatusDeleted] = AuditRetentionClass.Long,
+        [TagCreated] = AuditRetentionClass.Long,
+        [TagUpdated] = AuditRetentionClass.Long,
+        [TagDeleted] = AuditRetentionClass.Long,
+        [TaskPurged] = AuditRetentionClass.Long,
     }.ToFrozenDictionary();
 }
 
@@ -184,4 +215,7 @@ public static class AuditTargets
     public const string Project = "project";
     public const string ProjectRole = "project_role";
     public const string MemberTag = "member_tag";
+    public const string Status = "status";
+    public const string Tag = "tag";
+    public const string Task = "task";
 }

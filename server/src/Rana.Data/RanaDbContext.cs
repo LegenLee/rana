@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Rana.Core.Entities;
+using Rana.Core.Projects;
 
 namespace Rana.Data;
 
@@ -177,47 +178,67 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // PostgreSQL의 기본 정렬은 언어 규칙을 따라 대소문자를 섞으므로, 정렬 키는 바이트 순으로 못 박는다 (SortKeys). SQLite는 원래 바이트 순이다.
+        var sortKeyCollation = Database.IsNpgsql() ? "C" : null;
+
         modelBuilder.Entity<TaskItemStatus>(b =>
         {
-            b.Property(x => x.Name).HasMaxLength(64);
-            b.Property(x => x.SortKey).HasMaxLength(64);
+            b.Property(x => x.Name).HasMaxLength(TaskRules.NameMaxLength);
+            b.Property(x => x.NormalizedName).HasMaxLength(TaskRules.NameMaxLength);
+            b.Property(x => x.SortKey).HasMaxLength(SortKeys.MaxLength).UseCollation(sortKeyCollation);
             b.Property(x => x.Color).HasMaxLength(16);
             b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique();
+            b.HasIndex(x => new { x.ProjectId, x.NormalizedName }).IsUnique();
+            // 작업이 같은 프로젝트의 상태만 가리키게 하는 복합 FK의 대상
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
             // 완료 분류는 프로젝트마다 하나만
             b.HasIndex(x => x.ProjectId).IsUnique().HasFilter("category = 'done'").HasDatabaseName("ix_task_statuses_project_id_done");
         });
 
         modelBuilder.Entity<TaskItem>(b =>
         {
-            b.Property(x => x.SortKey).HasMaxLength(64);
-            b.Property(x => x.Title).HasMaxLength(512);
+            b.Property(x => x.SortKey).HasMaxLength(SortKeys.MaxLength).UseCollation(sortKeyCollation);
+            b.Property(x => x.Title).HasMaxLength(TaskRules.TitleMaxLength);
+            b.Property(x => x.Content).HasMaxLength(TaskRules.ContentMaxLength);
             b.Property(x => x.Version).IsConcurrencyToken();
             b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             // 2026-12-15 RESTRICT를 NO ACTION으로 바꿈. 프로젝트를 영구 삭제하면 상태와 작업이 함께 cascade로 지워지는데,
             // RESTRICT는 행마다 바로 확인해 지우는 순서에 따라 실패한다. NO ACTION은 문장이 끝날 때 확인한다.
             // 작업이 남은 상태는 지울 수 없다 (먼저 다른 상태로 옮긴다)
-            b.HasOne<TaskItemStatus>().WithMany().HasForeignKey(x => x.StatusId).OnDelete(DeleteBehavior.NoAction);
-            b.HasOne<User>().WithMany().HasForeignKey(x => x.AssigneeId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<TaskItemStatus>().WithMany()
+                .HasForeignKey(x => new { x.ProjectId, x.StatusId })
+                .HasPrincipalKey(s => new { s.ProjectId, s.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            // 담당자는 그 프로젝트의 구성원만 된다. 구성원을 빼기 전에 담당을 비운다 (ProjectMemberService.RemoveAsync)
+            b.HasOne<ProjectMember>().WithMany().HasForeignKey(x => new { x.ProjectId, x.AssigneeId }).OnDelete(DeleteBehavior.NoAction);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+            // 붙인 태그가 같은 프로젝트의 작업만 가리키게 하는 복합 FK의 대상
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
             b.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
             b.HasIndex(x => new { x.ProjectId, x.StatusId, x.SortKey });
         });
 
         modelBuilder.Entity<Tag>(b =>
         {
-            b.Property(x => x.Name).HasMaxLength(64);
-            b.Property(x => x.NormalizedName).HasMaxLength(64);
+            b.Property(x => x.Name).HasMaxLength(TaskRules.NameMaxLength);
+            b.Property(x => x.NormalizedName).HasMaxLength(TaskRules.NameMaxLength);
             b.Property(x => x.Color).HasMaxLength(16);
             b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.NormalizedName }).IsUnique();
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
         });
 
         modelBuilder.Entity<TaskTag>(b =>
         {
             b.HasKey(x => new { x.TaskId, x.TagId });
-            b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
-            b.HasOne<Tag>().WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<TaskItem>().WithMany()
+                .HasForeignKey(x => new { x.ProjectId, x.TaskId })
+                .HasPrincipalKey(t => new { t.ProjectId, t.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Tag>().WithMany()
+                .HasForeignKey(x => new { x.ProjectId, x.TagId })
+                .HasPrincipalKey(t => new { t.ProjectId, t.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TaskComment>(b =>
@@ -232,6 +253,7 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         modelBuilder.Entity<TaskHistory>(b =>
         {
             b.Property(x => x.Field).HasMaxLength(64);
+            b.Property(x => x.Cause).HasMaxLength(32);
             b.HasOne<TaskItem>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.TaskId, x.ChangedAt });
@@ -250,7 +272,11 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    /// <summary>작성·수정 시각을 채우고, 버전이 있는 엔티티는 수정할 때마다 버전을 올린다.</summary>
+    // 2026-12-16 먼저 정한 작성 시각은 덮어쓰지 않음.
+    /// <summary>
+    /// 작성·수정 시각을 채우고, 버전이 있는 엔티티는 수정할 때마다 버전을 올린다.
+    /// 작성 시각을 먼저 정해 두었으면 그대로 쓴다 (완료 상태로 만든 작업의 완료 시각이 작성 시각보다 이르지 않게, TaskService.CreateAsync).
+    /// </summary>
     private void Stamp()
     {
         var now = DateTime.UtcNow;
@@ -260,8 +286,8 @@ public sealed class RanaDbContext(DbContextOptions<RanaDbContext> options) : DbC
             {
                 if (entry.State == EntityState.Added)
                 {
-                    timestamped.CreatedAt = now;
-                    timestamped.UpdatedAt = now;
+                    timestamped.CreatedAt = timestamped.CreatedAt == default ? now : timestamped.CreatedAt;
+                    timestamped.UpdatedAt = timestamped.CreatedAt;
                 }
                 else if (entry.State == EntityState.Modified)
                 {

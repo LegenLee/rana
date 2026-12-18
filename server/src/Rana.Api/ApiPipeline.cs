@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using Rana.Api.Localization;
+using Rana.Data;
 
 namespace Rana.Api;
 
@@ -43,21 +45,29 @@ public static class ApiPipeline
         });
 }
 
+// 2026-12-16 NUL이 든 글자도 같은 모양으로 답함.
 /// <summary>
-/// 요청 본문을 읽을 수 없거나 필요한 값이 빠진 요청(바인딩 실패)을 우리 오류 모양(code: invalid_request)으로 답한다.
+/// 요청 본문을 읽을 수 없거나 필요한 값이 빠진 요청(바인딩 실패)과 NUL이 든 글자(NulCharacterInterceptor)를 우리 오류 모양(code: invalid_request)으로 답한다.
 /// RouteHandlerOptions.ThrowOnBadRequest를 켜 두어야 바인딩 실패가 예외로 여기까지 온다.
 /// </summary>
 public sealed class BadRequestExceptionHandler : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not BadHttpRequestException badRequest)
+        int? status = exception switch
+        {
+            BadHttpRequestException badRequest => badRequest.StatusCode,
+            // 저장하다 걸리면 EF가 DbUpdateException으로 감싼다.
+            NulCharacterException or DbUpdateException { InnerException: NulCharacterException } => StatusCodes.Status400BadRequest,
+            _ => null,
+        };
+        if (status is not { } statusCode)
         {
             return false;
         }
 
         var localizer = httpContext.RequestServices.GetRequiredService<Localizer>();
-        await ApiProblems.From(new ServiceError(badRequest.StatusCode, "invalid_request"), localizer).ExecuteAsync(httpContext);
+        await ApiProblems.From(new ServiceError(statusCode, "invalid_request"), localizer).ExecuteAsync(httpContext);
         return true;
     }
 }

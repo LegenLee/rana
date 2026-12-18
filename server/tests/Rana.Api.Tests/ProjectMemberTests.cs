@@ -291,7 +291,7 @@ public sealed class ProjectMemberTests : IDisposable
         var tag = await member.CreateMemberTagAsync(projectId, " FE ", "#3B82F6");
         Assert.Equal(("FE", "#3b82f6"), (tag.Name, tag.Color));
         Assert.Equal((HttpStatusCode.Conflict, "member_tag_name_taken"), await member.PostAsJsonAsync(MemberTags(projectId), new { name = "fe" }).OutcomeAsync());
-        Assert.Equal((HttpStatusCode.BadRequest, "member_tag_color_invalid"), await member.PostAsJsonAsync(MemberTags(projectId), new { name = "BE", color = "blue" }).OutcomeAsync());
+        Assert.Equal((HttpStatusCode.BadRequest, "color_invalid"), await member.PostAsJsonAsync(MemberTags(projectId), new { name = "BE", color = "blue" }).OutcomeAsync());
         Assert.Equal((HttpStatusCode.BadRequest, "member_tag_name_empty"), await member.PostAsJsonAsync(MemberTags(projectId), new { name = " " }).OutcomeAsync());
         Assert.Equal((HttpStatusCode.BadRequest, "member_tag_name_too_long"), await member.PostAsJsonAsync(MemberTags(projectId), new { name = new string('가', 65) }).OutcomeAsync());
 
@@ -314,6 +314,25 @@ public sealed class ProjectMemberTests : IDisposable
         Assert.Equal((AuditTargets.User, ownerId, "FE"), (assigned.TargetType, assigned.TargetId, DetailsOf(assigned).GetProperty("tagName").GetString()));
         Assert.Single(await _factory.LogsAsync(AuditEvents.MemberTagUpdated));
         Assert.Equal(1, DetailsOf(Assert.Single(await _factory.LogsAsync(AuditEvents.MemberTagDeleted))).GetProperty("unassignedFrom").GetInt32());
+    }
+
+    /// <summary>넣은 것을 확정한 직후 다른 요청이 그 사람을 빼도, 넣은 요청은 넣은 구성원으로 답한다.</summary>
+    [Fact]
+    public async Task Adding_a_member_answers_with_the_member_even_if_they_are_removed_right_away()
+    {
+        var remove = new RunAfterCommitInterceptor();
+        using var factory = new RanaApiFactory(services: With(remove));
+        var owner = await factory.SignedInAsync("founder");
+        await factory.SignedInAsync("member");
+        var memberId = await factory.IdOfAsync("member");
+        var project = await owner.CreateProjectAsync("RANA");
+
+        remove.Work = async () => (await owner.DeleteAsync($"{Members(project.Id)}/{memberId}")).EnsureSuccessStatusCode();
+        var added = await owner.AddMemberAsync(project.Id, memberId);
+
+        Assert.Null(remove.Work);
+        Assert.Equal(memberId, added.User.Id);
+        Assert.DoesNotContain(await owner.MembersAsync(project.Id), m => m.User.Id == memberId);
     }
 
     [Fact]

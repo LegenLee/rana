@@ -17,7 +17,7 @@ namespace Rana.Data.Migrations.Postgres.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -582,6 +582,9 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tags");
 
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_tags_project_id_id");
+
                     b.HasIndex("ProjectId", "NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ix_tags_project_id_normalized_name");
@@ -663,6 +666,11 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
 
+                    b.Property<string>("Cause")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("cause");
+
                     b.Property<DateTime>("ChangedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("changed_at");
@@ -723,7 +731,8 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .HasColumnName("completed_at");
 
                     b.Property<string>("Content")
-                        .HasColumnType("text")
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)")
                         .HasColumnName("content");
 
                     b.Property<DateTime>("CreatedAt")
@@ -750,7 +759,8 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
-                        .HasColumnName("sort_key");
+                        .HasColumnName("sort_key")
+                        .UseCollation("C");
 
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("date")
@@ -778,14 +788,14 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tasks");
 
-                    b.HasIndex("AssigneeId")
-                        .HasDatabaseName("ix_tasks_assignee_id");
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_tasks_project_id_id");
 
                     b.HasIndex("AuthorId")
                         .HasDatabaseName("ix_tasks_author_id");
 
-                    b.HasIndex("StatusId")
-                        .HasDatabaseName("ix_tasks_status_id");
+                    b.HasIndex("ProjectId", "AssigneeId")
+                        .HasDatabaseName("ix_tasks_project_id_assignee_id");
 
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique()
@@ -825,6 +835,12 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("name");
 
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("normalized_name");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
@@ -833,7 +849,8 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
-                        .HasColumnName("sort_key");
+                        .HasColumnName("sort_key")
+                        .UseCollation("C");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -842,14 +859,17 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                     b.HasKey("Id")
                         .HasName("pk_task_statuses");
 
+                    b.HasAlternateKey("ProjectId", "Id")
+                        .HasName("ak_task_statuses_project_id_id");
+
                     b.HasIndex("ProjectId")
                         .IsUnique()
                         .HasDatabaseName("ix_task_statuses_project_id_done")
                         .HasFilter("category = 'done'");
 
-                    b.HasIndex("ProjectId", "Name")
+                    b.HasIndex("ProjectId", "NormalizedName")
                         .IsUnique()
-                        .HasDatabaseName("ix_task_statuses_project_id_name");
+                        .HasDatabaseName("ix_task_statuses_project_id_normalized_name");
 
                     b.ToTable("task_statuses", (string)null);
                 });
@@ -864,11 +884,18 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tag_id");
 
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
                     b.HasKey("TaskId", "TagId")
                         .HasName("pk_task_tags");
 
-                    b.HasIndex("TagId")
-                        .HasDatabaseName("ix_task_tags_tag_id");
+                    b.HasIndex("ProjectId", "TagId")
+                        .HasDatabaseName("ix_task_tags_project_id_tag_id");
+
+                    b.HasIndex("ProjectId", "TaskId")
+                        .HasDatabaseName("ix_task_tags_project_id_task_id");
 
                     b.ToTable("task_tags", (string)null);
                 });
@@ -1230,12 +1257,6 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                 {
                     b.HasOne("Rana.Core.Entities.User", null)
                         .WithMany()
-                        .HasForeignKey("AssigneeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_tasks_users_assignee_id");
-
-                    b.HasOne("Rana.Core.Entities.User", null)
-                        .WithMany()
                         .HasForeignKey("AuthorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
@@ -1248,12 +1269,19 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_tasks_projects_project_id");
 
+                    b.HasOne("Rana.Core.Entities.ProjectMember", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "AssigneeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_tasks_project_members_project_id_assignee_id");
+
                     b.HasOne("Rana.Core.Entities.TaskItemStatus", null)
                         .WithMany()
-                        .HasForeignKey("StatusId")
+                        .HasForeignKey("ProjectId", "StatusId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("fk_tasks_task_statuses_status_id");
+                        .HasConstraintName("fk_tasks_task_statuses_project_id_status_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.TaskItemStatus", b =>
@@ -1270,17 +1298,19 @@ namespace Rana.Data.Migrations.Postgres.Migrations
                 {
                     b.HasOne("Rana.Core.Entities.Tag", null)
                         .WithMany()
-                        .HasForeignKey("TagId")
+                        .HasForeignKey("ProjectId", "TagId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_task_tags_tags_tag_id");
+                        .HasConstraintName("fk_task_tags_tags_project_id_tag_id");
 
                     b.HasOne("Rana.Core.Entities.TaskItem", null)
                         .WithMany()
-                        .HasForeignKey("TaskId")
+                        .HasForeignKey("ProjectId", "TaskId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_task_tags_tasks_task_id");
+                        .HasConstraintName("fk_task_tags_tasks_project_id_task_id");
                 });
 
             modelBuilder.Entity("Rana.Core.Entities.User", b =>

@@ -141,6 +141,24 @@ public sealed class AuthHardeningTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, good.StatusCode);
     }
 
+    /// <summary>NUL이 든 기기 이름은 비밀번호를 보기 전에 거절한다. 맞는 비밀번호에만 400이 나면, 기록을 남기지 않고 비밀번호를 확인하는 길이 된다.</summary>
+    [Theory]
+    [InlineData("web")]
+    [InlineData("desktop")]
+    public async Task A_client_name_with_a_nul_character_tells_nothing_about_the_password(string kind)
+    {
+        await _factory.CreateUserAsync("desk", Password);
+
+        foreach (var password in new[] { Password, "not the password" })
+        {
+            var response = await LoginAsync(_factory.CreateClient(), "desk", password, kind, clientName: "a\0b");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("invalid_request", await ProblemCodeAsync(response));
+        }
+
+        Assert.Equal((0, 0), await _factory.QueryDbAsync(db => (db.Users.Single(u => u.NormalizedUsername == "desk").FailedLoginCount, db.Sessions.Count())));
+    }
+
     [Fact]
     public async Task Overlong_client_name_is_rejected()
     {

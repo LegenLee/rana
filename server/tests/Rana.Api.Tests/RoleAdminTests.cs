@@ -368,9 +368,9 @@ public sealed class RoleAdminTests : IDisposable
         var target = Guid.Empty;
         // 옛 기본을 끈 문장 바로 뒤, 새 기본을 켜기 전에 대상이 지워진 것처럼 만든다.
         var deleteTarget = new RunAfterCommandInterceptor(
-            sql => sql.Contains("UPDATE \"system_roles\"", StringComparison.Ordinal),
-            "DELETE FROM system_roles WHERE upper(id) = upper($p0)",
-            () => target.ToString());
+            AuditTestKit.Sql("UPDATE system_roles"),
+            "DELETE FROM system_roles WHERE id = @p0",
+            () => target);
         using var factory = new RanaApiFactory(services: AuditTestKit.With(deleteTarget));
         var admin = await factory.SignedInAsync("boss", isAdmin: true);
         var oldDefault = await factory.DefaultRoleIdAsync();

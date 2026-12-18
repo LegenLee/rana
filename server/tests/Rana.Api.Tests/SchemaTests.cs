@@ -33,7 +33,7 @@ public sealed class SchemaTests : IDisposable
     {
         var owner = new User { Username = "Owner", NormalizedUsername = "owner" };
         var project = new Project { Key = "RANA", Name = "라나", OwnerId = owner.Id };
-        var todo = new TaskItemStatus { ProjectId = project.Id, Name = "시작 전", Category = TaskStatusCategory.Todo, SortKey = "a0" };
+        var todo = new TaskItemStatus { ProjectId = project.Id, Name = "시작 전", NormalizedName = "시작 전", Category = TaskStatusCategory.Todo, SortKey = "a0" };
         db.AddRange(owner, project, todo);
         db.SaveChanges();
         return (owner, project, todo);
@@ -57,10 +57,10 @@ public sealed class SchemaTests : IDisposable
     {
         using var db = CreateContext();
         var (_, project, _) = Seed(db);
-        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "완료", Category = TaskStatusCategory.Done, SortKey = "a2" });
+        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "완료", NormalizedName = "완료", Category = TaskStatusCategory.Done, SortKey = "a2" });
         db.SaveChanges();
 
-        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "배포 완료", Category = TaskStatusCategory.Done, SortKey = "a3" });
+        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "배포 완료", NormalizedName = "배포 완료", Category = TaskStatusCategory.Done, SortKey = "a3" });
 
         Assert.Throws<DbUpdateException>(() => db.SaveChanges());
     }
@@ -70,7 +70,7 @@ public sealed class SchemaTests : IDisposable
     {
         using var db = CreateContext();
         var (_, project, _) = Seed(db);
-        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "작업 중", Category = TaskStatusCategory.InProgress, SortKey = "a1" });
+        db.Add(new TaskItemStatus { ProjectId = project.Id, Name = "작업 중", NormalizedName = "작업 중", Category = TaskStatusCategory.InProgress, SortKey = "a1" });
         db.SaveChanges();
 
         var stored = db.Database

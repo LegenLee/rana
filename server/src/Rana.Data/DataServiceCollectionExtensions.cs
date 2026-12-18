@@ -16,6 +16,7 @@ public static class DataServiceCollectionExtensions
         services.AddDbContext<RanaDbContext>((serviceProvider, options) =>
         {
             ConfigureProvider(options, provider, connectionString);
+            options.AddInterceptors(NulCharacterInterceptor.Instance);
             // 운영에서는 등록된 것이 없다. 테스트가 저장 실패나 요청 취소를 흉내 낼 때 등록한다.
             options.AddInterceptors(serviceProvider.GetServices<IInterceptor>());
         });

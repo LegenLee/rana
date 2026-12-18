@@ -155,6 +155,19 @@
       "deleted": "구성원 태그를 삭제함",
       "assigned": "구성원 태그를 붙임",
       "unassigned": "구성원 태그를 뗌"
+    },
+    "status": {
+      "created": "작업 상태를 만듦",
+      "updated": "작업 상태를 고침",
+      "deleted": "작업 상태를 삭제함"
+    },
+    "tag": {
+      "created": "작업 태그를 만듦",
+      "updated": "작업 태그를 고침",
+      "deleted": "작업 태그를 삭제함"
+    },
+    "task": {
+      "purged": "작업을 영구 삭제함"
     }
   },
   "errors": {
@@ -227,7 +240,33 @@
     "member_tag_name_empty": "구성원 태그 이름을 입력하세요.",
     "member_tag_name_too_long": "구성원 태그 이름은 {max}자 이하여야 합니다.",
     "member_tag_name_taken": "이미 쓰이고 있는 구성원 태그 이름입니다.",
-    "member_tag_color_invalid": "색은 #rrggbb 형식이어야 합니다. 예: #3b82f6"
+    "color_invalid": "색은 #rrggbb 형식이어야 합니다. 예: #3b82f6",
+    "status_not_found": "작업 상태를 찾을 수 없습니다.",
+    "status_unknown": "이 프로젝트에 없는 작업 상태입니다.",
+    "status_name_empty": "작업 상태 이름을 입력하세요.",
+    "status_name_too_long": "작업 상태 이름은 {max}자 이하여야 합니다.",
+    "status_name_taken": "이미 쓰이고 있는 작업 상태 이름입니다.",
+    "status_done_exists": "완료 상태는 프로젝트마다 하나만 둘 수 있습니다.",
+    "status_done_fixed": "완료 상태는 삭제하거나 분류를 바꿀 수 없습니다.",
+    "status_last_open": "완료가 아닌 상태가 하나는 남아 있어야 합니다.",
+    "status_in_use": "이 상태에 작업이 {count}개 있습니다. 다른 상태로 옮길지, 휴지통으로 보낼지 정하세요.",
+    "tag_not_found": "작업 태그를 찾을 수 없습니다.",
+    "tag_unknown": "이 프로젝트에 없는 작업 태그가 들어 있습니다.",
+    "tag_name_empty": "작업 태그 이름을 입력하세요.",
+    "tag_name_too_long": "작업 태그 이름은 {max}자 이하여야 합니다.",
+    "tag_name_taken": "이미 쓰이고 있는 작업 태그 이름입니다.",
+    "task_not_found": "작업을 찾을 수 없습니다.",
+    "task_title_empty": "작업 제목을 입력하세요.",
+    "task_title_too_long": "작업 제목은 {max}자 이하여야 합니다.",
+    "task_content_too_long": "작업 내용은 {max}자 이하여야 합니다.",
+    "task_dates_invalid": "시작일이 마감일보다 늦을 수 없습니다.",
+    "task_assignee_not_member": "이 프로젝트의 구성원만 담당자가 될 수 있습니다. 삭제된 계정은 정할 수 없습니다.",
+    "task_changed": "다른 곳에서 작업이 바뀌었습니다. 새로 불러온 뒤 다시 시도하세요.",
+    "task_field_not_editable": "작업 고치기로는 바꿀 수 없는 값입니다: {field}",
+    "task_in_trash": "휴지통에 있는 작업입니다. 먼저 복원하세요.",
+    "task_not_in_trash": "휴지통에 있는 작업이 아닙니다.",
+    "task_position_stale": "그 사이 작업의 순서가 바뀌었습니다. 새로 불러온 뒤 다시 시도하세요.",
+    "task_history_not_found": "작업 이력을 찾을 수 없습니다."
   },
   "server": {
     "createAdmin": {

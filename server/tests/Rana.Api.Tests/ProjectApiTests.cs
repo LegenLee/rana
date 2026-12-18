@@ -271,7 +271,7 @@ public sealed class ProjectApiTests : IDisposable
             var comment = new TaskComment { TaskId = task.Id, AuthorId = ownerId, Content = "원글" };
             db.AddRange(task, taskTag, comment);
             db.Add(new TaskComment { TaskId = task.Id, ParentId = comment.Id, AuthorId = memberId, Content = "답글" });
-            db.Add(new TaskTag { TaskId = task.Id, TagId = taskTag.Id });
+            db.Add(new TaskTag { ProjectId = projectId, TaskId = task.Id, TagId = taskTag.Id });
             db.Add(new TaskHistory { TaskId = task.Id, ActorId = ownerId, Field = "title", ChangedAt = DateTime.UtcNow });
         });
         (await owner.DeleteAsync($"{Projects}/{projectId}")).EnsureSuccessStatusCode();
@@ -343,7 +343,7 @@ public sealed class ProjectApiTests : IDisposable
     public async Task A_former_owner_cannot_undo_a_hand_over_that_landed_first()
     {
         var deputyId = Guid.Empty;
-        var takeOver = new RunOnTransactionStartInterceptor("UPDATE projects SET owner_id = $p0 WHERE key = 'RANA'", () => deputyId.ToString().ToUpperInvariant());
+        var takeOver = new RunOnTransactionStartInterceptor("UPDATE projects SET owner_id = @p0 WHERE key = 'RANA'", () => deputyId);
         using var factory = new RanaApiFactory(services: With(takeOver));
         var owner = await factory.SignedInAsync("founder");
         await factory.SignedInAsync("deputy");
@@ -413,8 +413,8 @@ public sealed class ProjectApiTests : IDisposable
     public async Task The_cleanup_keeps_a_project_put_back_into_the_trash_after_it_listed_it()
     {
         var retrash = new RunOnTransactionStartInterceptor(
-            "UPDATE projects SET deleted_at = $p0 WHERE key = 'OLD'",
-            () => DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", System.Globalization.CultureInfo.InvariantCulture));
+            "UPDATE projects SET deleted_at = @p0 WHERE key = 'OLD'",
+            () => DateTime.UtcNow);
         using var factory = new RanaApiFactory(new Dictionary<string, string> { ["Rana:Trash:RetentionDays"] = "3" }, With(retrash));
         var owner = await factory.SignedInAsync("founder");
         var old = await owner.CreateProjectAsync("OLD");
@@ -438,7 +438,7 @@ public sealed class ProjectApiTests : IDisposable
         using var factory = new RanaApiFactory(new Dictionary<string, string> { ["Rana:Trash:RetentionDays"] = "0" });
         await using var scope = factory.Services.CreateAsyncScope();
 
-        Assert.Equal(TimeSpan.FromDays(1), scope.ServiceProvider.GetRequiredService<ProjectService>().TrashRetention);
+        Assert.Equal(TimeSpan.FromDays(1), scope.ServiceProvider.GetRequiredService<TrashPolicy>().Retention);
     }
 
     // ── 사용자 찾기 ──

@@ -199,9 +199,17 @@ public sealed class AuthService(RanaDbContext db, SessionService sessions, Token
         _ => null,
     };
 
-    public static ServiceError? ClientNameProblem(string? clientName) => clientName is { Length: > ClientNameMaxLength }
-        ? ServiceError.BadRequest("client_name_too_long", new Dictionary<string, object> { ["max"] = ClientNameMaxLength })
-        : null;
+    // 2026-12-16 NUL도 여기서 거절함.
+    /// <summary>
+    /// 비밀번호를 보기 전에 검사한다. NUL을 저장할 때까지 두면(NulCharacterInterceptor) 맞는 비밀번호에만 400이 나고 기록은 남지 않아,
+    /// 흔적 없이 비밀번호를 확인하는 길이 된다.
+    /// </summary>
+    public static ServiceError? ClientNameProblem(string? clientName) => clientName switch
+    {
+        { Length: > ClientNameMaxLength } => ServiceError.BadRequest("client_name_too_long", new Dictionary<string, object> { ["max"] = ClientNameMaxLength }),
+        not null when clientName.Contains('\0') => ServiceError.BadRequest("invalid_request"),
+        _ => null,
+    };
 
     /// <summary>
     /// 비밀번호를 검증하기 전에 시도 한 번을 DB에서 원자적으로 선점한다. 잠기지 않았고 시도 횟수가 한도 미만일 때만 된다.

@@ -3,13 +3,15 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Rana.Api.Features.Admin;
 using Rana.Data;
 
 namespace Rana.Api.Tests;
 
+// 2026-12-16 같은 테스트를 PostgreSQL에서도 돌릴 수 있게 함.
 /// <summary>
-/// 테스트마다 임시 폴더에 DB와 키를 따로 두는 서버. settings로 설정 값을 더하고, services로 서비스를 바꾸거나 더한다
+/// 테스트마다 임시 폴더에 DB와 키를 따로 두는 서버. RANA_TEST_POSTGRES가 있으면 그 PostgreSQL 서버에 DB를 따로 만들어 쓰고, 끝나면 지운다 (PostgresFactAttribute). settings로 설정 값을 더하고, services로 서비스를 바꾸거나 더한다
 /// (예: 저장 실패를 흉내 내는 EF 인터셉터를 IInterceptor로 등록).
 /// </summary>
 public sealed class RanaApiFactory(IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? services = null)
@@ -17,13 +19,24 @@ public sealed class RanaApiFactory(IReadOnlyDictionary<string, string>? settings
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "rana-tests", Guid.NewGuid().ToString("N"));
 
+    private readonly string _databaseName = $"rana_test_{Guid.NewGuid():N}";
+
+    /// <summary>테스트 서버들이 함께 돌아도 PostgreSQL의 연결 수(기본 100)를 넘지 않게 풀을 작게 두고 빨리 놓는다.</summary>
+    private NpgsqlConnectionStringBuilder Postgres => new(PostgresFactAttribute.ServerConnectionString)
+    {
+        Database = _databaseName,
+        MaxPoolSize = 20,
+        ConnectionIdleLifetime = 5,
+        ConnectionPruningInterval = 2,
+    };
+
     public string DataDirectory => Path.Combine(_root, "data");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         Directory.CreateDirectory(_root);
-        builder.UseSetting("Database:Provider", "sqlite");
-        builder.UseSetting("ConnectionStrings:Rana", $"Data Source={Path.Combine(_root, "rana.db")}");
+        builder.UseSetting("Database:Provider", PostgresFactAttribute.Enabled ? "postgres" : "sqlite");
+        builder.UseSetting("ConnectionStrings:Rana", PostgresFactAttribute.Enabled ? Postgres.ConnectionString : $"Data Source={Path.Combine(_root, "rana.db")}");
         builder.UseSetting("Rana:DataDirectory", DataDirectory);
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
@@ -69,7 +82,15 @@ public sealed class RanaApiFactory(IReadOnlyDictionary<string, string>? settings
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        SqliteConnection.ClearAllPools();
+        if (PostgresFactAttribute.Enabled)
+        {
+            DropDatabase();
+        }
+        else
+        {
+            SqliteConnection.ClearAllPools();
+        }
+
         try
         {
             Directory.Delete(_root, recursive: true);
@@ -78,5 +99,19 @@ public sealed class RanaApiFactory(IReadOnlyDictionary<string, string>? settings
         {
             // 임시 폴더라 남아도 괜찮다.
         }
+    }
+
+    private void DropDatabase()
+    {
+        using (var pooled = new NpgsqlConnection(Postgres.ConnectionString))
+        {
+            NpgsqlConnection.ClearPool(pooled);
+        }
+
+        using var server = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(PostgresFactAttribute.ServerConnectionString) { Pooling = false }.ConnectionString);
+        server.Open();
+        using var drop = server.CreateCommand();
+        drop.CommandText = $"DROP DATABASE IF EXISTS {_databaseName} WITH (FORCE)";
+        drop.ExecuteNonQuery();
     }
 }

@@ -96,7 +96,7 @@ internal static class PermissionTestKit
 
 /// <summary>
 /// 명령 텍스트가 조건에 맞는 SQL이 실행된 직후, 같은 연결과 트랜잭션에서 SQL 하나를 더 실행한다 (Armed일 때 한 번만).
-/// 두 문장 사이에 다른 요청이 끼어든 순서를 명시적으로 만들려는 것이다. SQL의 $p0에는 parameter가 돌려주는 값이 들어간다.
+/// 두 문장 사이에 다른 요청이 끼어든 순서를 명시적으로 만들려는 것이다. SQL의 @p0에는 parameter가 돌려주는 값이 들어간다.
 /// </summary>
 public sealed class RunAfterCommandInterceptor(Func<string, bool> matches, string sql, Func<object> parameter) : DbCommandInterceptor
 {
@@ -111,13 +111,45 @@ public sealed class RunAfterCommandInterceptor(Func<string, bool> matches, strin
             extra.Transaction = command.Transaction;
             extra.CommandText = sql;
             var value = extra.CreateParameter();
-            value.ParameterName = "$p0";
+            value.ParameterName = "p0";
             value.Value = parameter();
             extra.Parameters.Add(value);
             await extra.ExecuteNonQueryAsync(cancellationToken);
         }
 
         return result;
+    }
+}
+
+/// <summary>명령 텍스트가 조건에 맞는 조회를 실행하기 직전에 Work를 한 번 끝까지 한다. 두 조회 사이에 다른 요청이 확정한 순서를 만들려는 것이다.</summary>
+public sealed class RunBeforeQueryInterceptor(Func<string, bool> matches) : DbCommandInterceptor
+{
+    public Func<Task>? Work { get; set; }
+
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        if (Work is { } work && matches(command.CommandText))
+        {
+            Work = null;
+            await work();
+        }
+
+        return result;
+    }
+}
+
+/// <summary>트랜잭션을 확정한 직후에 Work를 한 번 끝까지 한다. 확정한 뒤 응답을 만들기 전에 다른 요청이 끼어든 순서를 만들려는 것이다.</summary>
+public sealed class RunAfterCommitInterceptor : DbTransactionInterceptor
+{
+    public Func<Task>? Work { get; set; }
+
+    public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        if (Work is { } work)
+        {
+            Work = null;
+            await work();
+        }
     }
 }
 
@@ -140,7 +172,7 @@ public sealed class WatchQueriesInterceptor(Func<string, bool> matches) : DbComm
 }
 
 /// <summary>
-/// 트랜잭션이 시작된 직후, 같은 연결과 트랜잭션에서 SQL 하나를 더 실행한다 (Armed일 때 한 번만). SQL의 $p0에는 parameter가 돌려주는 값이 들어간다.
+/// 트랜잭션이 시작된 직후, 같은 연결과 트랜잭션에서 SQL 하나를 더 실행한다 (Armed일 때 한 번만). SQL의 @p0에는 parameter가 돌려주는 값이 들어간다.
 /// 트랜잭션 밖에서 읽고 판단한 뒤 트랜잭션에 들어가기 전에 다른 요청이 확정한 순서를 명시적으로 만들려는 것이다.
 /// </summary>
 public sealed class RunOnTransactionStartInterceptor(string sql, Func<object> parameter) : DbTransactionInterceptor
@@ -156,7 +188,7 @@ public sealed class RunOnTransactionStartInterceptor(string sql, Func<object> pa
             extra.Transaction = result;
             extra.CommandText = sql;
             var value = extra.CreateParameter();
-            value.ParameterName = "$p0";
+            value.ParameterName = "p0";
             value.Value = parameter();
             extra.Parameters.Add(value);
             await extra.ExecuteNonQueryAsync(cancellationToken);

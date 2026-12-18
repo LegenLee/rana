@@ -42,20 +42,8 @@ public sealed class ProjectService(
     AuditWriter audit,
     MessageCatalog catalog,
     TimeProvider time,
-    IConfiguration configuration)
+    TrashPolicy policy)
 {
-    public static readonly TimeSpan MinTrashRetention = TimeSpan.FromDays(1);
-
-    /// <summary>휴지통 보관 기간. 지나면 정리 작업이 영구 삭제한다. 프로그램 설정 기능이 생기기 전까지 설정 파일에서 읽는다.</summary>
-    public TimeSpan TrashRetention
-    {
-        get
-        {
-            var retention = TimeSpan.FromDays(configuration.GetValue("Rana:Trash:RetentionDays", 7));
-            return retention < MinTrashRetention ? MinTrashRetention : retention;
-        }
-    }
-
     /// <summary>
     /// 만든 사람이 소유자이자 구성원이 된다. 기본 역할과 상태(ProjectDefaults)를 서버 기본 언어의 이름으로 함께 넣는다.
     /// 프로젝트, 구성원, 역할, 상태, 감사 기록을 SaveChanges 한 번에 저장한다.
@@ -95,12 +83,17 @@ public sealed class ProjectService(
             };
         }).ToList();
         db.ProjectRoles.AddRange(roles);
-        var statuses = ProjectDefaults.Statuses.Select(s => new TaskItemStatus
+        var statuses = ProjectDefaults.Statuses.Select(s =>
         {
-            ProjectId = project.Id,
-            Name = ProjectText.Clean(catalog.Get(catalog.DefaultLocale, s.NameKey)),
-            Category = s.Category,
-            SortKey = s.SortKey,
+            var statusName = catalog.Get(catalog.DefaultLocale, s.NameKey);
+            return new TaskItemStatus
+            {
+                ProjectId = project.Id,
+                Name = ProjectText.Clean(statusName),
+                NormalizedName = ProjectText.Normalize(statusName),
+                Category = s.Category,
+                SortKey = s.SortKey,
+            };
         }).ToList();
         db.TaskStatuses.AddRange(statuses);
         audit.Add(new AuditEntry(
@@ -302,7 +295,7 @@ public sealed class ProjectService(
     /// </summary>
     public async Task<int> PurgeExpiredAsync(CancellationToken cancellationToken)
     {
-        var before = time.GetUtcNow().UtcDateTime - TrashRetention;
+        var before = time.GetUtcNow().UtcDateTime - policy.Retention;
         var expired = await db.Projects.Where(p => p.DeletedAt != null && p.DeletedAt < before).Select(p => p.Id).ToListAsync(cancellationToken);
         audit.RunAs(AuditActor.System, AuditVia.Server);
         var purged = 0;
@@ -318,10 +311,11 @@ public sealed class ProjectService(
         return purged;
     }
 
+    // 2026-12-16 Serializable 대신 프로젝트 잠금으로 묶음 (ProjectMemberService와 같은 까닭).
     /// <summary>
     /// 소유권을 넘긴다. 받는 사람은 그 프로젝트의 살아 있는 구성원이어야 한다. 넘긴 사람은 구성원으로 남고 프로젝트 관리자가 된다
-    /// (project.admin_appointed, cause owner_changed). 소유자인지는 트랜잭션 안에서 새로 읽은 값으로 다시 본다.
-    /// 받는 사람이 구성원인지 본 뒤 빠지면 구성원이 아닌 소유자가 생기므로, 읽기부터 저장까지를 Serializable로 묶는다.
+    /// (project.admin_appointed, cause owner_changed). 소유자인지는 프로젝트를 잠근 뒤 새로 읽은 값으로 다시 본다.
+    /// 받는 사람이 구성원인지 본 뒤 빠지면 구성원이 아닌 소유자가 생기므로, 구성원 빼기와 같은 잠금 아래에서 읽고 저장한다 (ProjectLock).
     /// 이미 소유자면 바꾸지도 기록하지도 않는다.
     /// </summary>
     public async Task<ServiceError?> TransferOwnerAsync(Guid projectId, Guid newOwnerId, CancellationToken cancellationToken)
@@ -332,20 +326,11 @@ public sealed class ProjectService(
             return denied;
         }
 
-        var result = await db.SerializableAsync<bool>(async () =>
+        var result = await db.WithProjectLockAsync<bool>(projectId, async () =>
         {
-            var project = await db.Projects.SingleOrDefaultAsync(p => p.Id == projectId, cancellationToken);
-            if (project is null)
-            {
-                return ServiceError.NotFound("project_not_found");
-            }
+            var project = await db.Projects.SingleAsync(p => p.Id == projectId, cancellationToken);
 
-            if (project.DeletedAt is not null)
-            {
-                return ServiceError.Conflict("project_in_trash");
-            }
-
-            // 트랜잭션 전에 본 소유자는 그사이 바뀌었을 수 있다 (관리자가 먼저 넘김). 새로 읽은 소유자로 다시 본다.
+            // 잠그기 전에 본 소유자는 그사이 바뀌었을 수 있다 (관리자가 먼저 넘김). 새로 읽은 소유자로 다시 본다.
             if (!gate.User.IsAdmin && project.OwnerId != gate.User.Id)
             {
                 return ServiceError.Forbidden("project_owner_required");

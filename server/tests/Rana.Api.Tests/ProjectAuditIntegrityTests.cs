@@ -11,7 +11,7 @@ namespace Rana.Api.Tests;
 
 /// <summary>
 /// 프로젝트 기능에서 여러 번 쓰는 경로는 바꾸는 일과 기록이 함께 남거나 함께 없다 (.claude/rules/01_database.md).
-/// 중간 실패를 주입해 앞서 쓴 것도 되돌려지는지 본다. Serializable로 묶은 경로는 다시 해도 기록이 하나인지 본다.
+/// 중간 실패를 주입해 앞서 쓴 것도 되돌려지는지 본다. 겹치는 요청은 ProjectLockTests가 본다.
 /// </summary>
 public sealed class ProjectAuditIntegrityTests
 {
@@ -95,18 +95,6 @@ public sealed class ProjectAuditIntegrityTests
     }
 
     [Fact]
-    public async Task A_retried_hand_over_is_recorded_once()
-    {
-        using var factory = Failing(new SerializationFailureOnceInterceptor(AuditEvents.ProjectOwnerChanged));
-        var (owner, projectId, memberId, _, _) = await SetUpAsync(factory);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"{Projects}/{projectId}/owner", new { userId = memberId })).StatusCode);
-
-        Assert.Single(await factory.LogsAsync(AuditEvents.ProjectOwnerChanged));
-        Assert.Equal(memberId, (await owner.ProjectAsync(projectId)).Owner.Id);
-    }
-
-    [Fact]
     public async Task Adding_a_member_is_undone_with_its_roles_when_its_record_fails()
     {
         using var factory = Failing(new FailAuditInterceptor(AuditEvents.ProjectMemberAdded));
@@ -133,18 +121,6 @@ public sealed class ProjectAuditIntegrityTests
         var member = Assert.Single(await owner.MembersAsync(projectId), m => m.User.Id == memberId);
         Assert.Equal([roleId], member.Roles.Select(r => r.Id));
         Assert.Equal([tagId], member.Tags.Select(t => t.Id));
-    }
-
-    [Fact]
-    public async Task A_retried_removal_is_recorded_once()
-    {
-        using var factory = Failing(new SerializationFailureOnceInterceptor(AuditEvents.ProjectMemberRemoved));
-        var (owner, projectId, memberId, _, _) = await SetUpAsync(factory);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{Members(projectId)}/{memberId}")).StatusCode);
-
-        Assert.Single(await factory.LogsAsync(AuditEvents.ProjectMemberRemoved));
-        Assert.DoesNotContain(await owner.MembersAsync(projectId), m => m.User.Id == memberId);
     }
 
     [Theory]
@@ -179,18 +155,6 @@ public sealed class ProjectAuditIntegrityTests
         Assert.Contains(await owner.ProjectRolesAsync(projectId), r => r.Id == roleId);
         Assert.Equal([roleId], Assert.Single(await owner.MembersAsync(projectId), m => m.User.Id == memberId).Roles.Select(r => r.Id));
         Assert.Empty(await factory.LogsAsync(AuditEvents.ProjectRoleDeleted));
-    }
-
-    [Fact]
-    public async Task A_retried_project_role_deletion_is_recorded_once()
-    {
-        using var factory = Failing(new SerializationFailureOnceInterceptor(AuditEvents.ProjectRoleDeleted));
-        var (owner, projectId, _, roleId, _) = await SetUpAsync(factory);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{ProjectRoles(projectId)}/{roleId}")).StatusCode);
-
-        Assert.Single(await factory.LogsAsync(AuditEvents.ProjectRoleDeleted));
-        Assert.Single(await factory.LogsAsync(AuditEvents.ProjectRoleUnassigned), l => DetailsOf(l).GetProperty("cause").GetString() == "role_deleted");
     }
 
     [Fact]
